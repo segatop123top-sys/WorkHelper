@@ -1,0 +1,48 @@
+Rebuilding WorkHelper ULTRA
+
+Use an x86-64 Linux host with Python 3, GCC, GNU assembler and GNU ld supporting i386pep.
+In the top directory containing WorkHelper.lua, run
+
+    sh src/build.sh
+    python3 src/test_setup.py
+    texlua tests/test.lua.txt
+
+The optional first argument to test_setup.py is the path to a previous WorkHelper script.
+The test adapter links the same compiled installer object as the PE build.
+It tests temporary file operations using a subset of the Windows API simulated on Linux.
+The Lua test uses simulated game/UI calls, with in-memory objects standing in for JSON.
+It is for a development environment only. Do not copy tests into moonloader.
+The installer embeds WorkHelper.lua uncompressed and extracts only that file.
+The build reuses the logo stored in WorkHelper.lua for its Windows icon.
+The installer runs locally and makes no network requests.
+
+The installer requests explicit user consent before asking Windows to relaunch the same
+installer in a protected destination. See src/setup.c, askPermission().
+The test adapter never elevates a process. It simulates the Windows response
+and verifies the independently revalidated second invocation.
+
+The mock intentionally removes draw-list methods in two tests to exercise
+the basic UI and image fallbacks. Each emits an expected diagnostic message.
+The optional JSON integration test runs on Linux with Python 3 and
+liblua5.4.so.0 via python3 tests/real_json.py from the package root.
+The only script to install inside MoonLoader is WorkHelper.lua.
+
+To run the tests on both LuaJIT engines with native FFI buffers, install the
+optional Python package lupa and run python3 tests/luajit.py. The interface,
+operating system, server responses and game actions are simulated.
+
+Artwork is already embedded in WorkHelper.lua. To modify the original graphics,
+use a development copy with Blender 4.3, Node.js, Inkscape and Python 3.
+
+    mkdir -p build
+    blender -b --factory-startup -P art/objects.py
+    node art/sky.js
+    inkscape build/sky.svg --export-width=960 -o build/sky.png
+    python3 art/embed.py
+
+This replaces the two PNG literals in the local development copy of WorkHelper.lua.
+Rebuild the installer afterwards. Pixel output can vary with renderer versions.
+
+For a packaged release, run python3 tools/release.py on Linux with LuaJIT,
+liblua5.4.so.0, GNU ld (i386pep), binutils, GCC and Python 3 installed.
+The script_version call in WorkHelper.lua controls all installer version fields.

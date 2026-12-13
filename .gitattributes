@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+README_RU.txt -text
+*.lua -text
+*.png binary
+*.gif binary
+*.mp4 binary
+*.exe binary
+*.zip binary

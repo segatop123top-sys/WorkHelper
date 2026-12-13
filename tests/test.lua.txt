@@ -1,0 +1,699 @@
+-- Offline WorkHelper tests. From the package root run texlua tests/test.lua.txt
+-- (use only a dedicated test folder as the working directory).
+local version,events,commands,frames,init,now=nil,{},{},{},nil,1797076800
+local function noop() end
+local function yes() return true end
+local function no() return false end
+local passed=0
+local function eq(a,b,label)
+    assert(a==b,(label or debug.traceback())..': expected '..tostring(b)..', got '..tostring(a))
+    passed=passed+1
+end
+local click
+local function press(label)
+    if type(label)~='string' then error('expected label, got '..type(label)) end
+    if label==click then click=nil;return true end
+    return false
+end
+local function chars() return {value=''} end
+local function vec(x,y,z,w) return {x=x,y=y,z=z,w=w} end
+local names=setmetatable({},{__index=function(_,k) return k end})
+local width,height=1060,670
+local stack={colors=0,vars=0,ids=0,children=0}
+local function balance(field,n)
+    stack[field]=stack[field]+n;assert(stack[field]>=0,field..' stack underflow')
+end
+local native=jit and require('ffi')
+local mouse=vec(-100,-100)
+local imageCalls,illustrated=0,{}
+local textureCalls,frameTime=0,1/60
+local mock={
+    new={char=setmetatable({},{__index=function(_,n) if native then return function() return native.new('char[?]',n) end end;return chars end}),bool=function(v) return {[0]=v} end},
+    ImVec2=vec,ImVec4=vec,StyleVar=names,Col=names,Cond=names,InputTextFlags=names,
+    WindowFlags={NoCollapse=1,NoResize=2,NoSavedSettings=4,NoFocusOnAppearing=8,NoInputs=16,NoMove=32},
+    OnInitialize=function(fn) init=fn end,
+    OnFrame=function(cond,fn) local f={cond=cond,show=fn};frames[#frames+1]=f;return f end,
+    GetContentRegionAvail=function() return vec(width,height) end,
+    GetIO=function() return {Fonts={},MousePos=mouse,DeltaTime=frameTime,DisplaySize=vec(width+28,height+40)} end,
+    GetWindowPos=function() return vec(25,240) end,
+    Begin=yes,BeginChild=function() balance('children',1);return true end,EndChild=function() balance('children',-1) end,
+    Button=press,Checkbox=press,Selectable=press,BeginCombo=yes,CollapsingHeader=yes,BeginPopup=no,
+    InputText=no,InputTextMultiline=no,
+    PushStyleVarFloat=function() balance('vars',1) end,PushStyleVarVec2=function() balance('vars',1) end,
+    PopStyleVar=function(n) balance('vars',-(n or 1)) end,
+    PushStyleColor=function() balance('colors',1) end,PopStyleColor=function(n) balance('colors',-(n or 1)) end,
+    PushIDInt=function() balance('ids',1) end,PopID=function() balance('ids',-1) end,
+    ProgressBar=function(frac) assert(frac>=0 and frac<=1,'progress bounds') end,
+    CreateTextureFromFileInMemory=function(buf,n) local raw=native and native.string(buf,n) or buf.value;assert(#raw==n and raw:sub(2,4)=='PNG' and raw:sub(-8,-5)=='IEND');textureCalls=textureCalls+1;return textureCalls end
+}
+for name in ('End EndCombo EndGroup EndPopup EndTabItem BeginGroup CloseCurrentPopup Columns Image NextColumn OpenPopup PlotHistogramFloatPtr PopFont PopTextWrapPos PushFont PushTextWrapPos SameLine Separator SetClipboardText SetColumnOffset SetKeyboardFocusHere SetNextItemWidth SetNextWindowPos SetNextWindowSize SetNextWindowSizeConstraints SetScrollY SetWindowFontScale Spacing TextUnformatted'):gmatch('%S+') do mock[name]=noop end
+local ffi=native or {fill=function(b) b.value='' end,copy=function(b,s) b.value=s end,string=function(b) return b.value end,new=chars,sizeof=function() return 4 end}
+package.preload.mimgui=function() return mock end
+package.loaded.ffi=ffi
+package.preload.ffi=function() return ffi end
+package.preload['samp.events']=function() return events end
+package.preload.moonloader=function() return {download_status={STATUSEX_ENDDOWNLOAD=58}} end
+script_version=function(v) version=v end
+script_name=noop;script_author=noop;script_description=noop
+local tmp=os.tmpname()
+os.remove(tmp)
+local function path(s) return tmp..s end
+-- Run all game file I/O in a temporary namespace.
+local originalOpen,originalRemove,originalRename=io.open,os.remove,os.rename
+local paths={}
+local function resolve(p)
+    if p:sub(1,7)=='IN_TEST' then
+        local dest=path(p:sub(8):gsub('\\','-'):gsub('/','-'));paths[dest]=true;return dest
+    end
+    error('unexpected file '..p)
+end
+local function read(p)
+    local f=assert(io.open(p,'rb'));local raw=f:read('*a');f:close();return raw
+end
+local f=assert(originalOpen('WorkHelper.lua','rb'))
+local script=f:read('*a');f:close()
+io.open=function(p,mode) return originalOpen(resolve(p),mode) end
+os.remove=function(p) return originalRemove(resolve(p)) end
+os.rename=function(p,q) return originalRename(resolve(p),resolve(q)) end
+getWorkingDirectory=function() return 'IN_TEST' end
+getFolderPath=function() return nil end
+local expectedVersion=os.getenv('WH_VERSION')
+os.getenv=function() return nil end
+isSampLoaded=yes;isSampAvailable=yes;sampIsLocalPlayerSpawned=yes
+sampRegisterChatCommand=function(name,fn) assert(not commands[name]);commands[name]=fn;return true end
+sampAddChatMessage=noop;sampSendChat=function() error('unsolicited message') end
+sampIsPlayerConnected=function(id) return id==42 end
+sampGetPlayerNickname=function() return 'Example_Player' end
+local realTime=os.time
+os.time=function(t) if t then return realTime(t) end;return now end
+wait=function() coroutine.yield() end
+local function put(p,raw) local f=assert(io.open(p,'wb'));assert(f:write(raw));assert(f:close()) end
+-- Tokenized objects stand in for MoonLoader JSON if no JSON library was supplied by the test runner.
+local function clone(obj) if type(obj)~='table' then return obj end;local o={};for k,v in pairs(obj) do o[k]=clone(v) end;return o end
+local bank={}
+if not encodeJson then
+    encodeJson=function(t) bank[#bank+1]=clone(t);return 'mock'..#bank end
+    decodeJson=function(s) return clone(bank[tonumber(s:match('^mock(%d+)$')) or -1]) end
+end
+local cfg='IN_TEST/config/WorkHelper.json'
+local seed={version=2,fepLayout=1,themeName='violet',autoStats=false,activeJob='trucker',uiScale=1,goal=3000000,
+    totals={taxi={income=12000,count=2,seconds=75}},notes='старые записи',tasks={{text='дело',done=false}},
+    orgPrices={police='Пользовательская строка: 8 000',bank='Выписка: \nКомиссия: '},
+    marketPlans={sell={{name='Twin Turbo',price=500,qty=3}}},ledger={{id='taxi',amount=12000,at=now-20}}}
+put(cfg,encodeJson(seed))
+local function boot()
+    local code=script..[[
+return {window=onWindowMessage,ui=UI,stats=Stats,storage=Storage,cfg=Config,market=ArchiveMarket,pack=RP_PACKS,org=ORG_PRICE_SECTIONS,med=MED,
+  money=money,from=fromGame,to=toGame,casefold=casefold,write=write,value=value,profile=Profile,rp=RP,manager=JobManager,
+  filter=marketFilter,chosen=function()return chosenMarket end,plans=MarketPlanUI,check=check,
+  job=miniJob,shift=Shift}]]
+    return assert((loadstring or load)(code,'@WorkHelper.lua'))()
+end
+local T=boot()
+local U,C,S,A=T.ui,T.cfg,T.stats,T.market
+local P=U.pro
+local co=coroutine.create(main)
+local function tick()
+    local ok,err=coroutine.resume(co);assert(ok,err)
+end
+init();tick()
+eq(version,expectedVersion or script:match("script_version%('([%d%.]+)'%)"))
+eq(C.data.orgPrices.police,seed.orgPrices.police,'custom prices')
+eq(C.data.version,4);eq(C.data.themeName,'violet')
+eq(C.data.notes,seed.notes);eq(C.data.tasks[1].text,'дело');eq(C.data.ledger[1].source,'old')
+eq(C.data.marketPlans.sell[1].price,500);eq(C.data.totals.taxi.income,12000)
+eq(#T.org,17);eq(#T.pack,17)
+assert(C.data.orgPrices.bank:find('Карта') or C.data.orgPrices.bank:find('Оформление карты'))
+for _,r in ipairs(T.org) do assert(C.data.orgPrices[r.id]:find(':')) end
+for _,pair in ipairs({{'1,5кк',1500000},{'12К',12000},{'$2.500',2500},{'35 000 $',35000},{'0.05M',50000},{'20kk',20000000},{'1 000',1000},{'999999999999',999999999999},{'0',0},{'0,001к',1}}) do eq(T.money(pair[1]),pair[2],pair[1]) end
+for _,raw in ipairs({'-1','1,2.4','12.34','0.0001к','1000000000000','abc','5e2','4x','1,к','-3кк'}) do eq(T.money(raw),nil,raw) end
+eq(T.from(T.to('Моя Ёлка № 12')),'Моя Ёлка № 12','cp1251');eq(T.casefold('Ёж ABC ёж'),'еж abc еж')
+local function chat(msg) events.onServerMessage(-1,T.to(msg)) end
+chat('[Работа] Вы начали смену таксиста');eq(T.job(),'taxi')
+chat('{FFFFFF}[Такси] Клиент оплатил: $25 000, комиссия: $500')
+eq(S.session.taxi.income,24500,'taxi after fee')
+chat('[Такси] Клиент оплатил: $25 000, комиссия: $500')
+eq(S.session.taxi.income,24500,'duplicate')
+chat('Nick_Name: клиент оплатил: 200000');eq(S.session.taxi.count,1,'non-server')
+chat('[Такси] Клиент оплатил: 100, комиссия: 500');eq(S.session.taxi.count,1)
+now=now+76;tick()
+eq(C.data.totals.taxi.seconds,151,'checkpoint');eq(S.elapsed('taxi'),0)
+chat('[Дальнобойщик] Вы начали смену дальнобойщика')
+eq(T.job(),'trucker');eq(S.running.taxi,nil)
+chat('[Дальнобойщик] Оплата за рейс: $45.000');eq(S.session.trucker.income,45000)
+eq(S.post('trucker',15000,true,'Топливо'),true)
+eq(S.summary(),54500,'net')
+local latest=C.data.ledger[#C.data.ledger]
+eq(S.cancel(latest),true);eq(S.cancel(latest),false);eq(S.summary(),69500);eq(S.cancel(C.data.ledger[1]),false)
+eq(S.post('taxi',70000,true,'=sample'),true);eq(S.summary(),-500)
+eq(S.add('taxi',-1),false);eq(S.add('taxi',.2),false)
+events.onShowDialog(1,5,T.to('Моя лавка'),'','',T.to('Название товара\tЦена за шт.\n{FFFFFF}Twin Turbo\t25 000 $\nСломано\t12.66'))
+eq(#C.data.market,1);eq(C.data.market[1].history[1].price,25000)
+events.onShowDialog(2,4,T.to('Рынок'),'','',T.to('Товар\tЦена\nTwin Turbo\t25 000'))
+eq(#C.data.market[1].history,1,'dedup prices')
+events.onShowDialog(3,0,T.to('Статистика игрока'),'','',T.to('Имя: User_Name\nОрганизация: Больница Джефферсон\nДолжность: Доктор (3)'))
+eq(T.profile.data.tag,'ДМЦ')
+eq(A.rows,nil);eq(#A.staging,128,'background index')
+chat('[10:58:43] [Информация] [Такси] Клиент оплатил: 2к, комиссия: 7,5%')
+eq(S.session.taxi.income,26350,'percentage')
+eq(S.cancel(C.data.ledger[#C.data.ledger]),true);eq(S.summary(),-500)
+chat('[Такси] Клиент оплатил: 100, комиссия: 150%')
+eq(S.session.taxi.count,1)
+commands.whmarket('554');frames[1].show()
+eq(A.rows,nil);eq(#A.staging,256)
+commands.whlive('Twin Turbo');frames[1].show()
+eq(A.rows,nil);eq(#A.staging,384)
+commands.whhome('554');frames[1].show()
+eq(A.rows,nil);eq(#P.omniItems,0)
+for i=1,90 do
+    if A.rows then break end
+    frames[1].show()
+end
+eq(P.omniItems[1].name,'Twin Turbo')
+eq(#A.rows,10845);eq(A.byId[554].name,'Twin Turbo')
+eq(A.findFew('554',3)[1].name,'Twin Turbo')
+eq(A.findFew('turbo twin',3)[1].name,'Twin Turbo')
+local function draw(index)
+    local frame=frames[index or 1];assert(frame.cond(),'frame disabled')
+    frame.show()
+    for name,value in pairs(stack) do assert(value==0,name..' stack '..value) end
+end
+commands.whmarket('554');draw()
+eq(U.dashboard.page,'ARZ Market');eq(A.results[1].name,'Twin Turbo')
+A.select(A.results[1],'554');draw();eq(A.selectedId,'554')
+A.select({ids='1,2'},'2');eq(A.selectedId,'2');A.select({ids='1,2'},'');eq(A.selectedId,nil)
+A.selected=nil
+A.tab=2;click='История';draw()
+eq(T.chosen().name,'Twin Turbo')
+click='План скупки##price';draw()
+eq(A.tab,4);eq(T.value(T.plans.buy.name),'Twin Turbo');eq(T.value(T.plans.buy.price),'25000')
+click='Добавить позицию';draw();eq(#C.data.marketPlans.buy,1)
+T.write(T.plans.buy.name,'TWIN TURBO');T.write(T.plans.buy.price,'32к');click='Добавить позицию';draw()
+eq(#C.data.marketPlans.buy,1,'no duplicate')
+A.tab=1
+commands.whprice(T.to('лечен'));draw();eq(T.value(P.quote.q),'лечен')
+commands.wh(T.to('Доктор'));draw();eq(U.dashboard.page,'Главная')
+commands.whhome('');draw()
+commands.whlive('554');draw()
+local function offer(side,price,qty,enc,srv,item,age)
+    return {side=side,price=price,count=qty,serverId=srv or 18,item=item or 554,ostime=now-(age or 0),uuid='18:1',seller='A',enchant=enc}
+end
+local list={offer('buy',110,4),offer('sell',160,10),offer('buy',130,5),offer('sell',100,3),offer('buy',200,3,'+7'),offer('sell',99,1,nil,0),offer('sell',120,12,nil,18,555),offer('buy',500,0),offer('sell',80,8,nil,nil,nil,2300)}
+local packet=encodeJson({listings=list,count=#list})
+local req={server=18,item=554,key='18/554'}
+local snap=assert(P.liveDecode(packet,req))
+eq(snap.count,6);eq(snap.skipped,3);eq(snap.groups['+7'].buy[1].price,200)
+eq(snap.groups[''].buy[1].price,130);eq(snap.groups[''].sell[1].price,80)
+eq(P.liveDecode('error',req),nil);eq(P.liveDecode(encodeJson({listings=list,count=23}),req),nil)
+eq(P.liveDecode(encodeJson({listings={offer('sell',1,1,nil,0)},count=1}),req),nil)
+eq(P.liveDecode(encodeJson({listings={},count=0}),req).count,0)
+C.data.recentFilter=true
+local view=P.viewOffers(snap);eq(#view.sell,2)
+local basket=P.fill(view.sell,7)
+eq(basket.n,7);eq(basket.total,940);eq(basket.used,2)
+eq(P.fill(view.buy,12).n,9)
+local callback,requestPath,calls
+calls=0
+downloadUrlToFile=function(url,file,cb)
+    assert(url:match('^https://api%.arizonamarket%.fun/market%?server=18&item=554$'))
+    callback,requestPath=cb,file;calls=calls+1;return 99
+end
+P.liveStart();put(requestPath,packet);callback(0,6);callback(0,58)
+now=now+1;tick();eq(P.live.pending,nil);eq(P.live.cache['18/554'].count,6);draw()
+P.liveStart();eq(calls,1,'cooldown')
+P.live.server=0;local _,key=P.liveInput();eq(P.live.cache[key],nil,'different server');draw()
+P.live.server=18;P.pickItem(333);_,key=P.liveInput();eq(P.live.cache[key],nil,'different item');draw()
+P.pickItem(554);now=now+125;P.liveStart();eq(calls,2);now=now+46;tick()
+eq(P.live.pending,nil);eq(callback(0,58),false)
+eq(P.live.cache['18/554'].count,6,'late response')
+for id=700,708 do
+    P.liveCommit({item=id,server=1,key='1/'..id},{item=id,server=1})
+end
+eq(#P.live.order,6);eq(#C.data.recentItems,8);eq(P.live.cache['1/700'],nil)
+eq(P.live.cache['1/708'].item,708)
+eq(P.live.cache['18/554'],nil)
+eq(P.fill({{qty=1000000,price=999999999999}},1000000),nil)
+eq(P.fill({},100).n,0)
+eq(P.liveDecode(string.rep('X',4194305),req),nil)
+eq(P.liveDecode(encodeJson({listings={offer('buy',1,1,'bad')},count=1}),req),nil)
+P.liveCommit(req,snap)
+P.live.grade='+7';draw();eq(P.viewOffers(snap).buy[1].price,200)
+P.live.grade='';draw()
+for _,size in ipairs({{1060,670,1},{620,420,1.35},{920,560,.85}}) do
+    width,height,C.data.uiScale=size[1],size[2],size[3]
+    for _,r in ipairs(P.pages) do
+        P.open(r[1]);draw()
+    end
+    for i=1,4 do P.open('ARZ Market');A.tab=i;draw();P.open('Организации');P.orgTab=i;draw() end
+    for i=1,17 do P.open('Расценки');P.priceChoice=i;draw() end
+    P.open('Организации');P.orgTab=1;P.toScene(2,1);draw()
+    commands.whhm('42');draw();U.medOpen[0]=false;draw(2)
+end
+P.open('Расценки');P.priceChoice=1;draw()
+click='Счёт##service';draw();assert(P.quote.selected)
+T.write(P.quote.qty,'2');T.write(P.quote.unit,'1,2к')
+click='Запомнить цену##quote';draw();assert(C.data.orgPrices.dmc:find(': 1200\n'))
+P.toCalc(100,120,5,'test');draw();eq(T.value(U.dashboard.calcQty),'5')
+eq(P.export('ledger'),true)
+local csv=read(U.status:match('IN_TEST.*'))
+assert(csv:find("'-") or csv:find("'=sample"))
+assert(csv:find(';-70000;'))
+eq(P.export('sell'),true)
+events.onConnectionLost();eq(T.job(),nil);eq(T.profile.data,nil)
+eq(P.versionCompare('3.0.0','2.1.0'),1)
+eq(P.versionCompare('3.0.0','3.0.0'),0)
+eq(P.versionCompare('3.0.0','3.1.0'),-1)
+eq(P.validUpdateUrl('file:///tmp/x'),false)
+C.dirty=true;eq(T.storage.save(C),true)
+local decoded=assert(decodeJson(read(cfg)))
+eq(decoded.orgPrices.police,seed.orgPrices.police);eq(decoded.totals.taxi.expense,70000)
+eq(T.storage.save(C),true)
+put(cfg,'damaged');local second=boot()
+eq(second.storage.recovered,true);eq(second.cfg.data.ledger[1].amount,12000)
+eq(second.cfg.data.totals.taxi.expense,70000)
+eq(second.cfg.data.marketPlans.buy[1].price,25000)
+eq(second.cfg.data.orgPrices.dmc,C.data.orgPrices.dmc)
+eq(second.cfg.data.recentItems[1],554)
+eq(second.storage.save(second.cfg),true)
+put(cfg,'bad');put(cfg..'.bak','bad2');local bad=boot()
+eq(bad.storage.blocked,true);eq(bad.storage.save(bad.cfg),nil);eq(read(cfg),'bad')
+-- Reproduce denied writes in the actual game location. Reuse the virtual test filesystem.
+local previousGetenv=os.getenv
+local activeRoot='IN_TEST/Program Files/Arizona Games Launcher/bin/arizona/moonloader'
+local protectedFile=activeRoot..'/config/WorkHelper.json'
+local localRoot='IN_TEST/Users/Иван/AppData/Local'
+local gameBlocked=true
+os.getenv=function(k)
+    if k=='LOCALAPPDATA' then return localRoot end
+    if k=='ProgramFiles' then return 'IN_TEST/Program Files' end
+end
+getWorkingDirectory=function() return activeRoot end
+local standardOpen=io.open
+put(protectedFile,encodeJson(seed))
+local rawOriginal=read(protectedFile)
+local deniedWrites=0
+io.open=function(p,m)
+    if gameBlocked and p:sub(1,#activeRoot)==activeRoot and m:find('w',1,true) then deniedWrites=deniedWrites+1;return nil,'access denied' end
+    return standardOpen(p,m)
+end
+local migrated=boot()
+eq(migrated.storage.userProfile,true)
+eq(migrated.storage.imported,true)
+eq(migrated.cfg.dirty,true)
+eq(migrated.cfg.data.notes,seed.notes)
+eq(migrated.cfg.data.totals.taxi.income,seed.totals.taxi.income)
+eq(migrated.storage.path:sub(1,#localRoot),localRoot)
+eq(migrated.storage.save(migrated.cfg),true)
+eq(read(protectedFile),rawOriginal)
+eq(migrated.ui.pro.export('ledger'),true)
+eq(deniedWrites,0)
+migrated.cfg.data.notes='Новые заметки'
+eq(migrated.storage.save(migrated.cfg),true)
+gameBlocked=false
+local nextSession=boot()
+eq(nextSession.cfg.data.notes,'Новые заметки')
+eq(nextSession.storage.path,migrated.storage.path)
+eq(nextSession.storage.imported,nil)
+eq(read(protectedFile),rawOriginal)
+gameBlocked=true
+activeRoot='IN_TEST/Program Files/Arizona Games Launcher/second/arizona/moonloader'
+local clean=boot()
+eq(clean.storage.userProfile,true)
+eq(clean.storage.path~=migrated.storage.path,true)
+eq(clean.cfg.data.notes,'')
+eq(clean.storage.save(clean.cfg),true)
+eq(deniedWrites,0)
+activeRoot='IN_TEST/Other read-only folder/moonloader'
+local elsewhere=boot()
+eq(elsewhere.storage.userProfile,true)
+eq(elsewhere.storage.save(elsewhere.cfg),true)
+eq(deniedWrites,1)
+activeRoot='IN_TEST/Writable folder/moonloader'
+gameBlocked=false
+local normal=boot()
+eq(normal.storage.path,activeRoot..'/config/WorkHelper.json')
+eq(normal.storage.userProfile,nil)
+os.getenv=previousGetenv
+io.open=standardOpen
+
+-- Version 4. Exercise draw lists as well as the plain fallback checked above.
+do
+    local drawn=0
+    local function point(p)
+        assert(p and p.x==p.x and p.y==p.y and math.abs(p.x)<5000 and math.abs(p.y)<5000)
+    end
+    local function col(c) assert(type(c)=='number' and c>=0 and c<=4294967295) end
+    local fake={}
+    function fake:AddTextFontPtr(f,size,p,c,str)
+        assert(f and size>0 and type(str)=='string');point(p);col(c);drawn=drawn+1
+    end
+    function fake:AddRectFilled(p,q,c,r) point(p);point(q);col(c);assert(p.x<=q.x and p.y<=q.y) end
+    function fake:AddCircleFilled(p,r,c) point(p);col(c);assert(r>0) end
+    fake.AddCircle=fake.AddCircleFilled
+    function fake:AddLine(p,q,c,w) point(p);point(q);col(c);assert(w>0) end
+    function fake:AddTriangleFilled(p,q,r,c) point(p);point(q);point(r);col(c) end
+    function fake:AddRectFilledMultiColor(p,q,a,b,c,d) point(p);point(q);col(a);col(b);col(c);col(d) end
+    function fake:AddImage(tex,p,q,uv,uv2,tint)
+        point(p);point(q);col(tint)
+        assert(q.x>p.x and q.y>p.y and uv.x>=0 and uv.y>=0 and uv2.x<=1 and uv2.y<=1)
+        assert(uv2.x>uv.x and uv2.y>uv.y)
+        if tex==P.art.assets.cards then
+            local idx=math.floor(uv.x*4)+math.floor(uv.y*4)*4
+            assert(idx>=0 and idx<16)
+            illustrated[idx]=true
+        else assert(tex==P.art.assets.sky) end
+        imageCalls=imageCalls+1
+    end
+    mock.IsItemActive=no
+    mock.GetWindowDrawList=function() return fake end
+    mock.GetCursorScreenPos=function() return vec(7,11) end
+    mock.GetFont=yes;mock.GetFontSize=function() return 16*C.data.uiScale end
+    mock.CalcTextSize=function(s) return vec(#s*5*C.data.uiScale,16*C.data.uiScale) end
+    mock.Dummy=noop;mock.InvisibleButton=press;mock.IsItemHovered=yes;mock.IsItemVisible=yes
+    mock.InputTextWithHint=no
+    for _,size in ipairs({{1060,670,1},{620,420,1.35},{920,560,.85},{355,280,1}}) do
+        width,height,C.data.uiScale=size[1],size[2],size[3]
+        for _,r in ipairs(P.pages) do
+            P.open(r[1]);draw();assert(not P.art.failed,P.art.failed)
+        end
+        P.open('Организации');T.rp.detail=false;P.orgTab=1;draw()
+    end
+    assert(drawn>200);eq(P.art.failed,nil)
+    width,height,C.data.uiScale=1060,670,1
+    for _,theme in ipairs({'dusk','arizona','violet','orange','blue','emerald'}) do
+        C.data.themeName=theme;commands.whhome('');draw()
+        eq(P.art.failed,nil)
+    end
+    click='##editPins';draw();eq(#C.data.pinned,6)
+    click='>##right';draw();eq(C.data.pinned[1],'ДМЦ')
+    click='Стандартный набор##pins';draw();eq(#C.data.pinned,0)
+    click='##link-Организации';draw();eq(U.dashboard.page,'Организации')
+    eq(P.swap('vtlrfhnf'),'медкарта')
+    eq(P.swap('ецшт егкищ'),'twin turbo')
+    eq(P.matches('ведётся медкарта','vtlrfhnf'),true)
+    commands.whhome(T.to('ецшт егкищ'));draw();eq(P.omniItems[1].name,'Twin Turbo')
+    C.data.layoutFix=false;eq(P.swap('vtlrfhnf'),'vtlrfhnf');C.data.layoutFix=true
+    commands.whhome('');draw()
+    local R=T.rp
+    local savedSend=sampSendChat
+    local sent={}
+    sampSendChat=function(s) sent[#sent+1]=T.from(s) end
+    T.write(R.name,'Иван Тестов');T.write(R.place,'208');T.write(R.tag,'ДМЦ')
+    T.write(R.rank,'Доктор');T.write(R.org,'Медицина')
+    -- All supplied scenes must launch in order with valid fields and no message over 128 bytes.
+    local sentTotal=0
+    for gi,g in ipairs(T.pack) do
+        for si,sc in ipairs(g.scenes) do
+            now=now+20
+            local ok=commands.whrp(gi..'.'..si)
+            assert(ok,g.name..' / '..sc.name..' / '..tostring(R.help))
+            local old=#sent
+            for i=1,#sc.lines do
+                R.tick(true,true);now=now+C.data.interval
+            end
+            eq(#sent-old,#sc.lines,sc.name)
+            assert(not R.active);sentTotal=sentTotal+#sc.lines
+        end
+    end
+    for _,s in ipairs(sent) do assert(#T.to(s)<=128 and not s:find('[{}%c]')) end
+    eq(#sent,sentTotal)
+    print('RP playback: '..sentTotal..' lines in built-in scenes')
+    sent={}
+    for _,s in ipairs({'','/wh','/stats arg',' /test 5','{nickname}','{name','/me','/r ','😄',string.rep('W',129),string.rep('/do Тест\n',13),'a\0b'}) do eq(R.parse('Новая',s),nil,s) end
+    local sc=assert(R.parse('Встреча','Здравствуйте, я {name}.\r\n/me открывает журнал\r\n/do Кабинет {place}.'))
+    eq(#sc.lines,3)
+    eq(R.saveScene(sc),sc);eq(R.saveScene(sc),nil)
+    R.flip(sc);eq(sc.star,true)
+    R.select(sc);draw();eq(R.detail,true)
+    T.write(R.place,'');commands.whrp('');eq(R.active,nil);eq(#sent,0,'atomic validation')
+    T.write(R.place,'208');C.data.interval=7
+    commands.whrp('');eq(R.active.delay,7);eq(frames[3].cond(),true);draw(3)
+    R.tick(true,true);eq(#sent,1);eq(sent[1],'Здравствуйте, я Иван Тестов.')
+    now=now+2;commands.whpause();eq(R.active.paused,5)
+    now=now+20;R.tick(true,true);eq(#sent,1);draw(3)
+    commands.whpause();eq(R.active.paused,nil);now=now+4;R.tick(true,true);eq(#sent,1)
+    now=now+1;sampIsChatInputActive=yes;R.tick(true,true);eq(#sent,1)
+    sampIsChatInputActive=no;R.tick(true,true);eq(#sent,2)
+    now=now+8;sampIsDialogActive=yes;R.tick(true,true);eq(#sent,2)
+    sampIsDialogActive=no;isPauseMenuActive=yes;R.tick(true,true);eq(#sent,2)
+    isPauseMenuActive=no;R.tick(true,true);eq(#sent,3);eq(sent[3],'/do Кабинет 208.');eq(R.active,nil)
+    now=now+20;commands.whrp('');commands.whpause();T.window(0x100,0x7A,0);R.tick(true,true);eq(R.active,nil);eq(#sent,3)
+    commands.whrp('');commands.whpause();R.tick(false,false);eq(R.active,nil)
+    commands.whrp('');commands.whstop();eq(R.active,nil)
+    commands.whrp('');sampSendChat=no;R.tick(true,true);eq(R.active,nil,'failed send')
+    sampSendChat=savedSend
+    commands.whstudio();draw();eq(U.dashboard.page,'Мои сцены')
+    R.loadEditor(sc);draw();T.write(R.editor.name,'Смена')
+    R.edit();eq(R.editor.ask,true);click='Вернуться##keep';draw();eq(R.editor.ask,nil)
+    click='Сохранить##scene';draw();eq(C.data.privateScenes[1].name,'Смена');eq(C.data.privateScenes[1].star,true)
+    eq(R.selection,C.data.privateScenes[1]);eq(P.art.failed,nil)
+    local f=#C.data.shifts
+    S.setRunning('taxi',true);now=now+80
+    commands.whcash(T.to('+1,5кк'));commands.whcash(T.to('-2к Бензин'))
+    eq(C.data.current.income,1500000);eq(C.data.current.expense,2000)
+    commands.whcash(T.to('-2 00 500'));eq(C.data.current.expense,2000,'no partial amounts')
+    local expense=C.data.ledger[#C.data.ledger];eq(expense.note,'Бензин')
+    S.checkpoint(now);now=now+31
+    S.setRunning('trucker',true);eq(#C.data.shifts,f+1)
+    local previous=C.data.shifts[f+1]
+    eq(previous.seconds,111);eq(previous.expense,2000)
+    S.cancel(expense);eq(previous.expense,0,'closed shift rollback')
+    eq(C.data.current.expense,0)
+    S.setRunning('trucker',false);eq(#C.data.shifts,f+1)
+    commands.whshifts();draw();eq(U.dashboard.page,'История смен')
+    commands.whcash('+1200');eq(C.data.current,nil)
+    eq(P.addTask('Пусто',0),nil);eq(P.addTask('Пусто',1441),nil)
+    eq(P.addTask('Нет',10,true),nil)
+    local daily=assert(P.addTask('Работа',nil,true));daily.done=true
+    commands.whtimer(T.to('5 Напомнить про встречу'))
+    local task=C.data.tasks[#C.data.tasks]
+    eq(task.text,'Напомнить про встречу');eq(task.due,now+300);eq(P.firstTask(),task)
+    now=now+299;P.daily(now);eq(not task.notified,true)
+    now=now+1;P.daily(now);eq(task.notified,true);U.status='ok'
+    now=now+1;P.daily(now);eq(U.status,'ok','single notification')
+    now=now+86400;P.daily(now);eq(daily.done,false)
+    commands.whtasks();draw();click='Удалить##task';draw();assert(P.removedTask)
+    click='Вернуть удалённую';draw();eq(P.removedTask,nil)
+    local snap1=assert(P.liveDecode(packet,req))
+    eq(P.setRule(18,554,'','',''),nil);eq(P.setRule(18,554,'','abc','123'),nil)
+    local rule=assert(P.setRule(18,554,'','100','130',snap1))
+    eq(rule.points[1].low,0,'expired offers')
+    local rule2=assert(P.setRule(18,554,'+7','','200',snap1))
+    local rule3=assert(P.setRule(0,554,'','100','130'))
+    local function snapshot()
+        local offers={offer('buy',130,5),offer('sell',100,3),offer('sell',95,1,nil,nil,nil,2300),offer('buy',500,3,'+7')}
+        offers[2].uuid='s2'
+        return assert(P.liveDecode(encodeJson({listings=offers,count=4}),req))
+    end
+    now=now+120
+    local sn=snapshot()
+    P.liveCommit(req,sn)
+    eq(#rule.points,2);eq(#rule3.points,0);eq(rule.points[2].low,100);eq(rule2.points[2].high,500)
+    local x,y=P.priceHit(rule,rule.points[2],now);eq(x,true);eq(y,true)
+    eq(P.priceHit(rule,rule.points[2],now+1801),false)
+    U.status='ok';P.liveCommit(req,sn);eq(#rule.points,2)
+    now=now+125;P.liveCommit(req,snapshot());eq(U.status,'ok','no repeated alert')
+    for i=1,24 do now=now+121;P.liveCommit(req,snapshot()) end
+    eq(#rule.points,20);commands.whwatch();draw();eq(P.art.failed,nil)
+    P.gotoRule(rule2);draw();eq(P.live.grade,'+7');eq(P.live.server,18)
+    local book={sell={{price=99,qty=2,uuid='1'},{price=110,qty=5,uuid='2'},{price=140,qty=10,uuid='3'}},
+              buy={{price=130,qty=3,uuid='4'},{price=120,qty=3,uuid='5'},{price=100,qty=7,uuid='6'}}}
+    local m=assert(P.spread(book,15,5));eq(m.n,6);eq(m.cost,638);eq(m.revenue,750);eq(m.net,74.5)
+    eq(P.spread(book,2,5).n,2);eq(P.spread(book,15,100).n,0)
+    eq(P.spread({sell={{price=1,qty=2,uuid='a'}},buy={{price=3,qty=1,uuid='a'}}},4,0).n,0)
+    local count=#C.data.shifts
+    S.setRunning('taxi',true);commands.whcash('+4200');now=now+72;S.checkpoint(now)
+    eq(T.storage.save(C),true)
+    getWorkingDirectory=function() return 'IN_TEST' end
+    local after=boot()
+    eq(after.cfg.data.privateScenes[1].name,'Смена');eq(#after.cfg.data.privateScenes[1].lines,3)
+    eq(after.cfg.data.interval,7);eq(#after.cfg.data.priceRules[1].points,20)
+    eq(#after.cfg.data.shifts,count+1);eq(after.cfg.data.current,nil)
+    eq(after.cfg.data.shifts[count+1].partial,true)
+    eq(after.cfg.data.shifts[count+1].seconds,72)
+    eq(after.cfg.data.shifts[count+1].income,4200)
+    eq(after.cfg.data.tasks[#after.cfg.data.tasks].due,task.due)
+    eq(after.cfg.data.tasks[#after.cfg.data.tasks].notified,true)
+end
+do
+    -- A v3 profile with real preferences must survive the first two v4 writes.
+    local path3='IN_TEST/Upgrade/config/WorkHelper.json'
+    local config3=clone(seed)
+    config3.version=3
+    config3.themeName='arizona'
+    config3.pinned={'Организации','Журнал','Онлайн-лавки'}
+    config3.scenePins={['1/Начало смены']=true}
+    config3.orgPrices.dmc='Мой тариф: 4500'
+    config3.recentItems={554,1234}
+    config3.server=0
+    local bytes=encodeJson(config3)
+    put(path3,bytes)
+    getWorkingDirectory=function() return 'IN_TEST/Upgrade' end
+    local upgrade=boot()
+    eq(upgrade.cfg.data.version,4)
+    eq(upgrade.cfg.data.pinned[3],'Онлайн-лавки')
+    eq(upgrade.cfg.data.server,0)
+    eq(upgrade.cfg.data.scenePins['1/Начало смены'],true)
+    eq(upgrade.cfg.data.themeName,'arizona')
+    eq(upgrade.cfg.data.orgPrices.dmc,config3.orgPrices.dmc)
+    eq(upgrade.cfg.data.recentItems[1],554)
+    eq(upgrade.storage.save(upgrade.cfg),true)
+    eq(read(path3..'.before-4.bak'),bytes)
+    upgrade.cfg.data.notes='Изменено в 4.0'
+    eq(upgrade.storage.save(upgrade.cfg),true)
+    eq(read(path3..'.before-4.bak'),bytes)
+    eq(boot().cfg.data.notes,'Изменено в 4.0')
+    eq(read(cfg..'.before-4.bak')~=nil,true)
+    eq(read(migrated.storage.path..'.before-4.bak'),rawOriginal)
+    local future=encodeJson({version=99,notes='Не менять'})
+    put(path3,future)
+    local incompatible=boot()
+    eq(incompatible.storage.blocked,true)
+    eq(incompatible.storage.save(incompatible.cfg),nil)
+    eq(read(path3),future)
+    local wrong={privateScenes={{name='Cheat',lines={'/notallowed 1'}},{name='Bad input',lines={'bad\0'}}},
+        priceRules={{server=500,item=554,grade='',low=99}},version=4,interval=2}
+    put(path3,encodeJson(wrong))
+    local safe=boot()
+    eq(#safe.cfg.data.priceRules,0)
+    eq(safe.cfg.data.interval,4)
+    eq(#safe.cfg.data.privateScenes,1)
+    eq(safe.rp.safe(safe.cfg.data.privateScenes[1].lines[1]),nil)
+    local r={low=100,high=200}
+    local p={low=95,high=230,lowAt=now-1801,highAt=now-30,stamp=now-30}
+    local hitBuy,hitSell=P.priceHit(r,p,now)
+    eq(hitBuy,false);eq(hitSell,true)
+    local old=#C.data.tasks
+    commands.whtimer('1.5 test');eq(#C.data.tasks,old)
+    commands.whhome('')
+    T.rp.flip(T.pack[1].scenes[2],1);draw();eq(P.art.failed,nil)
+    click='##favHome1';draw();eq(U.dashboard.page,'Организации')
+    eq(T.rp.detail,true);eq(T.rp.active,nil)
+    commands.whhome('');click='##allStars';draw();eq(P.sceneOnly,true)
+    eq(T.rp.detail,false)
+    commands.whhome('')
+    width=660;click='?##helpCompact';draw()
+    eq(U.dashboard.page,'Быстрый старт')
+    width=1060;commands.whhome('')
+    local oldList=mock.GetWindowDrawList
+    mock.GetWindowDrawList=function() return {} end
+    draw();assert(P.art.failed)
+    mock.GetWindowDrawList=oldList
+    draw();P.art.failed=nil
+    eq(C.data.classic,false)
+end
+
+do
+    local v=P.art
+    eq(v.imageFault,nil);eq(v.failed,nil)
+    eq(textureCalls,3);eq(v.assets.cards,2);eq(v.assets.sky,3)
+    eq(C.data.motion,2);eq(C.data.pictures,true);eq(C.data.lights,true);eq(C.data.sky,'dusk')
+    local d=C.data
+    local list=mock.GetWindowDrawList()
+    local count=0
+    for _ in pairs(illustrated) do count=count+1 end
+    eq(count>=12,true,'illustrated screens')
+    -- Independently run the same 1/6 second of movement at five different display rates.
+    for _,hz in ipairs({24,30,60,90,144}) do
+        frameTime=1/hz
+        v.fx.first=true
+        local response,lastEnter=0,0
+        for i=1,hz/6 do
+            v.tick('main')
+            v.beginPage('Раздел')
+            local nextValue=v.lerp('probe',1,0)
+            assert(nextValue>response and v.fx.enter>=lastEnter and v.fx.enter<=1)
+            assert(v.lerp('probe',0)==nextValue,'advanced twice per frame')
+            response,lastEnter=nextValue,v.fx.enter
+            v.endPage()
+        end
+        eq(math.abs(response-(1-math.exp(-19/6)))<1e-6,true,'frame independent response')
+        eq(math.abs(lastEnter-(1-(1-1/6/.224)^3))<1e-6,true,'page animation')
+        eq(stack.vars,0)
+    end
+    frameTime=0;v.tick('main');eq(v.fx.dt,1/60)
+    frameTime=3;v.tick('main');eq(v.fx.dt,.1)
+    frameTime=1/60
+    commands.whhome('');v.fx.first=true
+    mock.IsItemHovered=no;mock.IsItemActive=no
+    draw();assert(v.fx.enter<1)
+    local key='hot/link-Организации'
+    eq(v.fx.states[key].value,0)
+    local original=mock.InvisibleButton
+    local cardW,cardH
+    mock.InvisibleButton=function(id,sz)
+        if id=='##link-Организации' then
+            cardW,cardH=cardW or sz.x,cardH or sz.y
+            assert(cardW==sz.x and cardH==sz.y,'moving click target')
+        end
+        return press(id)
+    end
+    mock.IsItemHovered=yes
+    for i=1,28 do draw() end
+    eq(v.fx.enter,1);eq(v.fx.states[key].value,1)
+    mock.IsItemActive=yes;draw()
+    local depth=v.fx.states['down/link-Организации'].value
+    eq(depth>0 and depth<1,true)
+    mock.IsItemActive=no
+    click='##link-Организации';draw();eq(U.dashboard.page,'Организации');eq(click,nil)
+    draw();eq(v.fx.enter<1,true);eq(T.rp.active,nil)
+    mock.InvisibleButton=original
+    commands.whhome('')
+    mouse=vec(7+width-28,11+27);click='##sessionHero';draw()
+    eq(d.sky,'night');eq(U.dashboard.page,'Главная')
+    draw();eq(v.fx.night,true)
+    eq(v.fx.states.sunset.value>0 and v.fx.states.sunset.value<1,true)
+    for i=1,60 do draw() end
+    eq(v.fx.states.sunset.value,1)
+    mouse=vec(65,67);click='##sessionHero';draw()
+    eq(U.dashboard.page,'Статистика')
+    commands.whstyle('');draw();eq(U.dashboard.page,'Настройки')
+    click='Без анимации##motion';draw();draw()
+    eq(d.motion,0);eq(v.fx.enter,1);eq(v.lerp('probe',.71,0),.71)
+    click='Быстро##motion';draw();draw();eq(v.fx.mode,1)
+    click='По часам##sky';draw();draw();eq(d.sky,'auto')
+    local hour=tonumber(os.date('%H',now))
+    eq(v.fx.night,hour>=20 or hour<6)
+    click='Пустыня##sky';draw();eq(d.sky,'desert')
+    click='Ночь##sky';draw();eq(d.sky,'night')
+    click='Плавно##motion';draw();eq(d.motion,2)
+    d.lights=false
+    getWorkingDirectory=function() return 'IN_TEST' end
+    eq(T.storage.save(C),true)
+    local fresh=boot().cfg.data
+    eq(fresh.motion,2);eq(fresh.sky,'night');eq(fresh.lights,false);eq(fresh.pictures,true)
+    local mark=imageCalls
+    commands.whsafe('');draw();eq(d.classic,true);eq(d.motion,0);eq(d.pictures,false);eq(d.uiScale,1)
+    eq(U.dashboard.page,'Настройки')
+    commands.whhome('');draw();eq(imageCalls,mark)
+    commands.whstyle('');click='Вернуть плавное оформление##restore';draw();draw()
+    eq(d.motion,2);eq(d.classic,false);eq(d.pictures,true)
+    commands.whhome('');draw();eq(imageCalls>mark,true)
+    -- Disabled images, missing texture, missing drawing API and a manual restart.
+    mark=imageCalls;d.pictures=false;draw();eq(imageCalls,mark)
+    d.pictures=true
+    local assets=v.assets
+    v.assets={};draw();eq(imageCalls,mark);eq(v.failed,nil)
+    v.assets=assets
+    local api=list.AddImage
+    list.AddImage=nil
+    draw();eq(type(v.imageFault),'string');eq(v.failed,nil)
+    click='##link-ДМЦ';draw();eq(U.dashboard.page,'ДМЦ')
+    list.AddImage=api;v.imageFault=nil
+    commands.whhome('');draw();eq(textureCalls,3)
+    eq(v.failed,nil);eq(v.imageFault,nil)
+    for i=1,180 do
+        if i%7==0 then P.open(i%2==0 and 'Задачи' or 'Настройки') end
+        draw()
+    end
+    eq(v.fx.states[key],nil)
+    eq(textureCalls,3)
+    U.showMain[0]=false;U.medOpen[0]=false
+    eq(frames[1].cond(),false);eq(v.fx.first,true)
+    commands.whhome('');draw();eq(v.fx.enter<1,true)
+end
+
+local scenes=0;for _,p in ipairs(T.pack) do scenes=scenes+#p.scenes end
+for k in pairs(paths) do originalRemove(k) end
+print('PASS '..passed..' checks; '..#P.pages..' screens (basic UI x3, draw list x4); '..#A.rows..' catalog rows; '..scenes..' scenes; '..#P.commands..' commands')
+

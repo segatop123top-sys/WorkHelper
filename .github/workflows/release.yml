@@ -1,0 +1,116 @@
+name: WorkHelper · Сборка и релиз
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Для выпуска из main укажи тег vX.Y.Z. Пустое поле запускает только проверку.'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workhelper-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Сборка и проверка
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+    steps:
+      - name: Получить исходники
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Подготовить сборку
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc binutils binutils-mingw-w64-x86-64 luajit liblua5.4-0
+      - name: Проверить версию, собрать EXE и протестировать
+        id: package
+        shell: bash
+        env:
+          REQUEST: ${{ inputs.version }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          tag=""
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              tag="$REQUEST"
+            elif [[ "$GITHUB_EVENT_NAME" == push && "$MESSAGE" =~ ^release:\ (v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+              tag="${BASH_REMATCH[1]}"
+            fi
+          fi
+          if [[ -n "$tag" ]]; then
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Ожидается тег vX.Y.Z"; exit 1; }
+            python3 tools/release.py --tag "$tag"
+          else
+            python3 tools/release.py
+          fi
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+      - name: Сохранить результат на 7 дней
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: WorkHelper
+          path: |
+            dist/WorkHelper-Setup.exe
+            dist/WorkHelper.lua
+            dist/WorkHelper.zip
+            dist/SHA256SUMS.txt
+            dist/notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Выпустить версию
+    if: >-
+      needs.build.outputs.tag != '' &&
+      ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')))
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Получить проверенные файлы
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: WorkHelper
+          path: dist
+      - name: Опубликовать на GitHub
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha256sum --check SHA256SUMS.txt
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            refs="repos/$GITHUB_REPOSITORY/git/refs"
+            if ! gh api --method POST "$refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent; then
+              pinned=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)
+              [[ "$pinned" == "$GITHUB_SHA" ]] || { echo "Тег уже указывает на другой коммит."; exit 1; }
+            fi
+          fi
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "WorkHelper ULTRA ${TAG#v}" \
+            --notes-file notes.md \
+            WorkHelper-Setup.exe WorkHelper.zip WorkHelper.lua SHA256SUMS.txt
