@@ -84,7 +84,14 @@ def package(version, exe):
         archive = staging / 'WorkHelper.zip'
         members = {'WorkHelper-Setup.exe': staging/'WorkHelper-Setup.exe',
                    'WorkHelper.lua': staging/'WorkHelper.lua', 'README_RU.txt': Path('README_RU.txt'),
-                   'Preview.png': Path('docs/main.png'), 'VERSION.txt': Path('build/VERSION.txt')}
+                   'Preview/01-WorkHelper.png': Path('docs/main.png'),
+                   'Preview/02-AutoAd.png': Path('docs/ads.png'),
+                   'Preview/03-Hospital.png': Path('docs/clinic.png'),
+                   'Preview/04-Patient.png': Path('docs/card.png'),
+                   'VERSION.txt': Path('build/VERSION.txt')}
+        (staging/'FILES.txt').write_text(
+            ''.join(f'{digest(path)}  {name}\n' for name,path in sorted(members.items()) if name!='VERSION.txt'),encoding='ascii')
+        members['SHA256SUMS.txt']=staging/'FILES.txt'
         members['VERSION.txt'].write_text(version + '\n')
         with zipfile.ZipFile(archive,'w') as z:
             for name, src in members.items():
@@ -94,6 +101,7 @@ def package(version, exe):
         with zipfile.ZipFile(archive) as z:
             if z.testzip() or any(z.read(name) != src.read_bytes() for name,src in members.items()):
                 raise ValueError('Release archive did not round-trip')
+        (staging/'FILES.txt').unlink()
         sums = ''.join(f'{digest(path)}  {path.name}\n' for path in sorted(staging.iterdir()))
         (staging/'SHA256SUMS.txt').write_text(sums, encoding='ascii')
         (staging/'notes.md').write_text(notes(version) + provenance(sums), encoding='utf-8')

@@ -100,6 +100,13 @@ for case in ('uacaccept','uacno','uaccancel','uacfail','uacdenyagain','uacbadtok
         for marker in ('moonloader.asi','arizona.asi','gta_sa.exe'):(game/marker).touch()
         cfg=ml/'config/WorkHelper.json'
         cfg.write_bytes(b'{"goal":1234567}')
+        foreign={ml/'Hospital Helper.lua':b'script_name("Hospital Helper")',
+                 ml/'autoad v3.1.lua':b"script_version('3.1.2')",
+                 ml/'config/autoad.json':b'{"configs":[]}',
+                 ml/'Hospital Helper/Settings.json':b'{"price":{"heal":42000}}'}
+        for name,value in foreign.items():
+            name.parent.mkdir(parents=True,exist_ok=True)
+            name.write_bytes(value)
         target=ml/'WorkHelper.lua'
         if case!='uacnew':target.write_bytes(old)
         env={k:v for k,v in os.environ.items() if k not in ('SAVED','SAMP','DRAG','BROWSE','CONFIRM_DIR')}
@@ -138,5 +145,6 @@ for case in ('uacaccept','uacno','uaccancel','uacfail','uacdenyagain','uacbadtok
             assert (backup/'WorkHelper.json').read_bytes()==cfg.read_bytes()
             if case!='uacnew':assert (backup/'WorkHelper.lua').read_bytes()==old
         assert cfg.read_bytes()==b'{"goal":1234567}'
+        assert all(name.read_bytes()==value for name,value in foreign.items()),case
         print('PASS',case)
 print(len(cases)+9,'installer scenarios passed')

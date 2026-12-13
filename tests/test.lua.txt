@@ -693,6 +693,155 @@ do
     commands.whhome('');draw();eq(v.fx.enter<1,true)
 end
 
+-- 4.2 module integration. Chat is a local stub, not a game session.
+do
+    local ads,h,med,run=P.ads,P.clinic,T.med,T.rp
+    local sent,drafts={},{}
+    local function hit(id) click=id;draw();eq(click,nil,'button '..id) end
+    local function draft(s) drafts[#drafts+1]=T.from(s) end
+    sampSendChat=function(s) sent[#sent+1]=T.from(s) end
+    sampSetChatInputEnabled=function(on) assert(on) end
+    sampSetChatInputText=draft
+    sampIsChatInputActive=no;sampIsDialogActive=no;isPauseMenuActive=no
+    width,height=1060,670
+    C.data.autoStats=false;C.data.uiScale=1
+    getWorkingDirectory=function() return 'IN_TEST' end
+    local nick='Example_Player'
+    sampGetPlayerNickname=function(id) return nick end
+    commands.whhome('');hit('##whmode2');eq(U.dashboard.page,'Объявления')
+    hit('##whmode3');eq(U.dashboard.page,'ДМЦ')
+    hit('##whmode1');eq(U.dashboard.page,'Главная')
+    P.open('Журнал');P.switchMode(2);P.switchMode(3);P.switchMode(1);eq(U.dashboard.page,'Журнал')
+    commands.whmode('2');eq(U.dashboard.page,'Объявления')
+    local times='Радиостанция Лос-Сантос 1 час 2 мин 6 сек\n{ffee01}LV 2 мин 20 сек\nСан-Фиерро 54 сек'
+    local town,secs=ads.station(times)
+    eq(town,'SF');eq(secs,54)
+    eq(ads.station('заголовок'),nil);eq(ads.station('LS 43 сек\nSF нет данных'),nil)
+    eq(ads.station('LS 00:11:23\nLV 00:05:12'),'LV')
+    eq(events.onShowDialog(123,2,T.to('Выберите радиостанцию'),'','',T.to(times)),nil)
+    eq(#sent,0);eq(U.status:find('SF',1,true)~=nil,true)
+    commands.whmode('3');eq(U.dashboard.page,'ДМЦ')
+    commands.whmode('1');eq(U.dashboard.page,'Журнал')
+    eq(h.scan(),nil)
+    PLAYER_PED=100
+    getAllChars=function() return {100,1,1,2,3,4} end
+    doesCharExist=function(ped) return ped~=4 end
+    sampGetPlayerIdByCharHandle=function(ped) return ped~=2,42 end
+    getCharCoordinates=function(ped) return ped==100 and 0 or 3,0,ped==100 and 0 or 4 end
+    eq(h.scan(),true);eq(#h.near,1);eq(h.near[1].distance,5)
+    getCharCoordinates=function() error('simulated invalid char') end
+    eq(h.scan(),nil);eq(h.near,nil)
+    PLAYER_PED=nil
+    local sample='Продам синий автомобиль. Цена договорная.'
+    commands.whad(T.to(sample));draw();eq(T.value(ads.body),sample);eq(#sent,0);eq(ads.channel,'ad')
+    for _,ch in ipairs(C.channels) do
+        local v=string.rep('Я',ch.max)
+        eq(C.adLine(ch.id,v),'/'..ch.id..' '..T.to(v))
+        eq(C.adLine(ch.id,v..'Ю'),nil)
+    end
+    for _,bad in ipairs({'','абв','/quit',' /heal 12','{777777} текст','Привет\n/quit','Hello 😀 Hi','\0abc'}) do
+        eq(C.adLine('ad',bad),nil)
+    end
+    eq(C.adLine('vr','привет 👋'),nil)
+    eq(C.adLine('exit',sample),nil)
+    eq(C.adLine('ad',string.rep('А',19)),nil)
+    eq(C.adLine('ad',string.rep('А',20))~=nil,true)
+    hit('В шаблоны##adact2');eq(#C.data.whAds,1)
+    eq(ads.save('ad',sample),nil)
+    hit('Вставить в чат##adact1');eq(U.showMain[0],false)
+    tick();eq(#sent,0);eq(drafts[1],'/ad '..sample)
+    commands.whad(T.to('/vr Привет, город!'));eq(ads.channel,'vr')
+    hit('Вставить в чат##adact1');sampIsChatInputActive=yes;tick();eq(#drafts,1);sampIsChatInputActive=no
+    local old='IN_TEST/config/autoad.json'
+    put(old,'{bad json');eq(ads.import(),nil);eq(read(old),'{bad json')
+    local imported=encodeJson({main={activeConf=57,enabled=true},configs={{adv={ad={messages={sample,'bad'}},s={messages={'Тест','/cmd','Тест'}}}}, {adv=9}}})
+    put(old,imported);eq(ads.import(),1);eq(ads.import(),0);eq(read(old),imported)
+    eq(#C.data.whAds,2);eq(ads.run,nil);eq(C.data.whAds[2].body,'Тест')
+    commands.whad('');ads.tab=2;draw()
+    hit('Удалить##ads');eq(#C.data.whAds,2);hit('Точно удалить?##ads');eq(#C.data.whAds,1)
+    hit('Вернуть удалённый текст##ads');eq(#C.data.whAds,2)
+    ads.tab=3;draw();hit('##adplan-sell1');eq(ads.tab,1)
+    eq(T.value(ads.body):find('Twin Turbo',1,true)~=nil,true)
+    commands.whad(T.to(sample));T.write(ads.count,'6');eq(ads.prepare(),nil)
+    T.write(ads.count,'2');T.write(ads.gap,'5');eq(ads.prepare(),nil)
+    T.write(ads.gap,'60');eq(ads.start(),nil)
+    ads.confirm=assert(ads.prepare());T.write(ads.gap,'61');eq(ads.start(),nil)
+    T.write(ads.gap,'60');ads.series=true
+    hit('Проверить серию##ads');eq(ads.run,nil);hit('Начать через 3 секунды##ads')
+    eq(ads.run.total,2);draw();tick();eq(#sent,0)
+    now=now+3;sampIsDialogActive=yes;tick();eq(#sent,0)
+    sampIsDialogActive=no;tick();eq(#sent,0)
+    now=now+3;tick();eq(#sent,1);eq(sent[1],'/ad '..sample)
+    now=now+59;tick();eq(#sent,1)
+    now=now+1;tick();eq(#sent,2);eq(ads.run,nil)
+    ads.confirm=assert(ads.prepare());eq(ads.start(),nil)
+    now=now+60;ads.confirm=assert(ads.prepare());assert(ads.start());P.switchMode(3);eq(ads.run,nil)
+    commands.whad('');ads.confirm=assert(ads.prepare());assert(ads.start());commands.whstop();eq(ads.run,nil)
+    ads.confirm=assert(ads.prepare());assert(ads.start());commands.whadstop();eq(ads.run,nil)
+    ads.confirm=assert(ads.prepare());assert(ads.start());ads.tick(false,false);eq(ads.run,nil)
+    ads.confirm=assert(ads.prepare());assert(ads.start());now=now+200;tick();eq(ads.run,nil);eq(#sent,2)
+    commands.whmed('');eq(U.dashboard.page,'ДМЦ');eq(h.add('777'),nil)
+    eq(h.add('42'),true);eq(h.add('42'),nil);eq(#h.waiting,1)
+    local patient=h.waiting[1]
+    nick='Another_Player';h.accept(patient);eq(U.medOpen[0],false)
+    nick='Example_Player';h.accept(patient);eq(U.medOpen[0],true);eq(#h.waiting,0)
+    eq(med.player.nick,nick);draw()
+    eq(h.tariff('heal'),1200);eq(med.build('/heal'),'/heal 42 1200')
+    hit('Vice City##city2');eq(med.build('/heal'),'/heal 42 1000')
+    hit('San Andreas##city1');T.write(med.price,'2,5к');eq(med.build('/heal'),'/heal 42 2500')
+    T.write(med.price,'1ккк');eq(med.build('/heal'),nil)
+    for i,svc in ipairs(h.services) do
+        h.choose(i);draw()
+        if i==3 then eq(med.build('/medcard'),nil)
+        else eq(med.build(svc[2]):sub(1,#svc[2]),svc[2]) end
+    end
+    h.choose(3);med.cardStatus=0
+    for i,expected in ipairs({50000,100000,150000,200000}) do
+        hit(med.terms[i]..'##term'..i)
+        eq(med.build('/medcard'),'/medcard 42 0 '..(i-1)..' '..expected)
+    end
+    h.choose(7);T.write(med.qty,'0');eq(med.build('/recept'),nil)
+    T.write(med.qty,'6');eq(med.build('/recept'),nil)
+    T.write(med.qty,'5');eq(med.build('/recept'),'/recept 42 5')
+    h.choose(8);T.write(med.qty,'21');eq(med.build('/antibiotik'),nil)
+    T.write(med.qty,'20');eq(med.build('/antibiotik'),'/antibiotik 42 20')
+    h.choose(1)
+    nick='Other_Name';eq(med.build('/heal'),nil);draw();nick='Example_Player'
+    hit('Вставить##visit2');nick='New_Name';tick();eq(#drafts,1);nick='Example_Player'
+    commands.whmed('42');hit('Вставить##visit2');tick();eq(drafts[2],'/heal 42 1200')
+    local profile='IN_TEST/Hospital Helper/Settings.json'
+    put(profile,'not json');eq(h.readRates(),nil);eq(read(profile),'not json')
+    local settings=encodeJson({price={heal=125000,healactor='745000',med30=120000,med7=-5,heal_vc='abc'},general='old'})
+    put(profile,settings);local initial=C.data.orgPrices.dmc
+    eq(h.readRates(),true);eq(#h.import,3);eq(C.data.orgPrices.dmc,initial)
+    T.write(P.orgPriceBuffers.dmc,'не сохранено');eq(h.applyRates(),nil)
+    T.write(P.orgPriceBuffers.dmc,initial);eq(h.applyRates(),true)
+    eq(h.tariff('heal'),125000);eq(h.tariff('med30'),120000);eq(h.tariff('med7'),50000);eq(read(profile),settings)
+    eq(h.undoRates(),true);eq(C.data.orgPrices.dmc,initial)
+    commands.whmed('42');h.beginRP(true);commands.whmode('2');eq(run.active,nil)
+    commands.whmed('42');hit('Смотреть RP##visit1');eq(h.review,true);draw()
+    hit('RP + чат##visit3');eq(run.active.afterDraft,'/heal 42 1200')
+    local expected=#run.active.messages
+    for i=1,expected do now=now+20;tick() end
+    eq(#sent,expected+2);eq(run.active,nil);tick();eq(drafts[3],'/heal 42 1200')
+    for i=3,#sent do eq(sent[i]:find('/heal',1,true),nil) end
+    commands.whmed('42');h.beginRP(true);commands.whstop();now=now+21;tick();eq(#drafts,3)
+    commands.whmed('42');h.beginRP(true);nick='New_Name';now=now+20;tick();eq(run.active,nil);eq(#drafts,3)
+    nick='Example_Player'
+    for _,dim in ipairs({{1050,650,1},{620,420,1.35},{355,280,.85}}) do
+        width,height,C.data.uiScale=dim[1],dim[2],dim[3]
+        commands.whmed('42');h.tab=1;draw();h.tab=2;draw()
+        for i=1,3 do P.switchMode(2);ads.tab=i;draw() end
+        eq(P.art.failed,nil)
+    end
+    commands.whmed('42');hit('Завершить приём##med');eq(h.finished,1);eq(med.player,nil)
+    assert(h.add('42'));commands.whad(T.to(sample));ads.confirm=assert(ads.prepare());assert(ads.start())
+    events.onConnectionLost();eq(h.finished,0);eq(#h.waiting,0);eq(ads.run,nil)
+    eq(T.storage.save(C),true);local nextBoot=boot()
+    eq(nextBoot.ui.pro.ads.run,nil);eq(#nextBoot.cfg.data.whAds,2);eq(nextBoot.cfg.data.whInterval,60)
+    eq(nextBoot.cfg.data.whCity,'SA');eq(nextBoot.cfg.data.orgPrices.dmc,initial)
+end
+
 local scenes=0;for _,p in ipairs(T.pack) do scenes=scenes+#p.scenes end
 for k in pairs(paths) do originalRemove(k) end
 print('PASS '..passed..' checks; '..#P.pages..' screens (basic UI x3, draw list x4); '..#A.rows..' catalog rows; '..scenes..' scenes; '..#P.commands..' commands')

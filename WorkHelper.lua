@@ -1,7 +1,7 @@
 script_name('Work Helper by FEP mods')
 script_author('feplab Corporation')
 -- FEP mods | Publisher label: feplab Corporation
-script_version('4.1.0')
+script_version('4.2.0')
 -- Publisher: insert the permanent HTTPS URL of version.json before distributing.
 local UPDATE_MANIFEST_URL = ''
 -- Configure before publication: 512 hex characters from publisher RSA-2048 public modulus.
@@ -12,7 +12,7 @@ local imguiOk, imgui = pcall(require, 'mimgui')
 local ffiOk, ffi = pcall(require, 'ffi')
 if not imguiOk or not ffiOk then
     local why = not imguiOk and ('mimgui: ' .. tostring(imgui)) or ('ffi: ' .. tostring(ffi))
-    print('[WorkHelper] 4.1.0 startup error: ' .. why)
+    print('[WorkHelper] 4.2.0 startup error: ' .. why)
     function main()
         while not isSampAvailable() do wait(100) end
         local function warn()
@@ -408,7 +408,50 @@ local DEFAULT_SERVICES={
 }
 
 -- Version 4. Every list has a bound and invalid records are ignored individually.
+-- Only user-created drafts and preferences persist. A queue is never loaded from JSON.
+Config.channels={
+    {id='ad',label='Объявление',max=80,min=20},{id='vr',label='VIP',max=105},
+    {id='s',label='Крик',max=99},{id='j',label='Работа',max=100},
+    {id='jb',label='Работа OOC',max=87},{id='fam',label='Семья',max=89},
+    {id='al',label='Альянс',max=94},{id='rb',label='Организация OOC',max=90},
+    {id='f',label='Фракция',max=90},{id='fb',label='Фракция OOC',max=90},
+    {id='gd',label='Коалиция',max=100}
+}
+Config.byChannel={}
+for _,ch in ipairs(Config.channels) do Config.byChannel[ch.id]=ch end
+function Config.adLine(channel,raw)
+    local ch=Config.byChannel[channel]
+    if not ch or not bounded(raw,420) or raw:find('[%c]') then return nil,'Проверь канал и убери переносы строк.' end
+    raw=trim(raw)
+    if raw:sub(1,1)=='/' then return nil,'Выбери канал отдельно и введи только текст.' end
+    if raw:find('[{}]') then return nil,'Убери цветовые теги и фигурные скобки.' end
+    local game=toGame(raw)
+    -- Compare individual byte mappings, since some pairs of CP1251 bytes look like UTF-8.
+    if game:gsub('[\128-\255]',cp1251)~=raw then return nil,'В тексте есть символы вне кодировки игры. Убери эмодзи.' end
+    if #game<(ch.min or 1) then return nil,channel=='ad' and 'Для /ad нужно от 20 до 80 символов.' or 'Введи текст.' end
+    if #game>ch.max then return nil,'Сократи текст на '..(#game-ch.max)..' симв.' end
+    return '/'..channel..' '..game
+end
+function Config.readAds(t,d)
+    t.whAds={}
+    t.whChannel=Config.byChannel[d.whChannel] and d.whChannel or 'ad'
+    t.whInterval=math.max(60,number(d.whInterval,3600) or 180)
+    t.whCity=d.whCity=='VC' and 'VC' or 'SA'
+    if type(d.whAds)~='table' then return end
+    local seen={}
+    for i=1,math.min(48,#d.whAds) do
+        local r=d.whAds[i]
+        if type(r)=='table' then
+            local msg=Config.adLine(r.channel,r.body)
+            if msg and not seen[msg] then
+                seen[msg]=true;t.whAds[#t.whAds+1]={channel=r.channel,body=trim(r.body)}
+            end
+        end
+    end
+end
+
 function Config.extra(t,d)
+    Config.readAds(t,d)
     t.version=4
     t.interval=math.max(4,number(d.interval,15) or 4)
     t.showCue=d.showCue~=false
@@ -13099,6 +13142,7 @@ local function rpStart(args,patient)
         ready[#ready+1] = msg
     end
     if #ready == 0 then rpNote('В сцене нет строк.'); return false end
+    if UI.pro.ads then UI.pro.ads.stop('AutoAd остановлен перед отыгровкой.') end
     RP.active = {delay=Config.data.interval,messages = ready, index = 1, at = math.max(clock(),RP.nextAllowed or 0), patient = patient, scene = RP.selection.name}
     UI.pendingChat,UI.pendingPatient,UI.showMain[0],UI.medOpen[0] = nil,nil,false,false
     RP.help = 'Отыгровка запущена: ' .. RP.active.scene
@@ -13158,6 +13202,9 @@ function RP.tick(connected,spawned)
     run.at = RP.nextAllowed
     if run.index > #run.messages then
         RP.active = nil
+        if run.afterDraft and run.patient and samePatient(run.patient) and not UI.pendingChat then
+            UI.pendingChat,UI.pendingPatient=run.afterDraft,run.patient
+        end
         RP.help = 'Отыгровка завершена: ' .. run.scene
         rpNote(RP.help)
     end
@@ -13655,6 +13702,7 @@ local function openMedical(args)
     MED.checkAt,MED.valid = nil,true
     MED.step,MED.selected,MED.cardStatus,MED.cardTerm = nil,nil,nil,nil
     write(MED.price,''); write(MED.qty,'1')
+    if UI.pro.clinic then UI.pro.clinic.onOpen(MED.player) end
     finishMiniPlacement()
     UI.showMain[0],UI.medOpen[0],UI.status = false,true,''
 end
@@ -13665,18 +13713,18 @@ local MED_ACTION = {
     ['/mticket']='price', ['/medcheck']='price', ['/givemedinsurance']='id',
     ['/medcard']='card', ['/recept']=5, ['/antibiotik']=20
 }
-local function medDraft(verb)
-    if not samePatient(MED.player) then rpNote('Пациент вышел или сменился. Повтори /whhm ID.'); return end
+function MED.build(verb)
+    if not samePatient(MED.player) then return nil,'Пациент вышел или сменился. Повтори /whhm ID.' end
     local kind = MED_ACTION[verb]
     if not kind then return end
     local msg = verb .. ' ' .. tostring(MED.player.id)
     if kind == 'price' or kind == 'card' then
         local v = value(MED.price)
-        local price = v:match('^%d+$') and number(v,999999999) or nil
-        if not price then rpNote('Введи согласованную игровую цену целым числом.'); return end
+        local price = number(money(v),999999999)
+        if not price then return nil,'Введи согласованную цену. Например, 100000 или 100к.' end
         if kind == 'card' then
             if MED.cardStatus == nil or MED.cardTerm == nil then
-                rpNote('Выбери игровую отметку и срок карты вручную.'); return
+                return nil,'Выбери игровую отметку и срок карты вручную.'
             end
             msg = msg .. ' ' .. MED.cardStatus .. ' ' .. MED.cardTerm
         end
@@ -13684,9 +13732,15 @@ local function medDraft(verb)
     elseif type(kind) == 'number' then
         local v = value(MED.qty)
         local qty = v:match('^%d+$') and number(v,kind) or nil
-        if not qty or qty < 1 then rpNote('Укажи игровое количество от 1 до '..kind..'.'); return end
+        if not qty or qty < 1 then return nil,'Укажи игровое количество от 1 до '..kind..'.' end
         msg = msg .. ' ' .. qty
     end
+    return msg
+end
+local function medDraft(verb)
+    if RP.active then UI.status='Дождись завершения отыгровки.';return end
+    local msg,why=MED.build(verb)
+    if not msg then UI.status=why or 'Команда недоступна.';return end
     UI.pendingChat,UI.pendingPatient = msg,MED.player
     UI.medOpen[0] = false
 end
@@ -14205,7 +14259,7 @@ do
         ['Онлайн-лавки']=4,['Задачи']=5,['Таксист']=6,['Дальнобойщик']=7,
         ['Статистика']=8,['Журнал']=9,['Калькулятор']=10,['Цели цен']=11,
         ['Мои сцены']=12,['Настройки']=13,['Быстрый старт']=14,['История смен']=15,
-        ['Торговый центр']=2,['Диагностика']=13,['Обновления']=3}
+        ['Торговый центр']=2,['Объявления']=12,['Диагностика']=13,['Обновления']=3}
     V.assets={}
     function V.mix(a,b,t)
         if t<=.001 then return a end
@@ -14727,16 +14781,19 @@ do
             end,v[1]..'  '..v[2])
         end
     end
-    P.names={['ARZ Market']='Каталог',['Онлайн-лавки']='Лавки',['Торговый центр']='Планы',['Быстрый старт']='Помощь',['Дальнобойщик']='Дальнобой',['Организации']='Отыгровки',['История смен']='Смены',['Мои сцены']='Мои сцены'}
+    P.names={['Объявления']='AutoAd',['ARZ Market']='Каталог',['Онлайн-лавки']='Лавки',['Торговый центр']='Планы',['Быстрый старт']='Помощь',['Дальнобойщик']='Дальнобой',['Организации']='Отыгровки',['История смен']='Смены',['Мои сцены']='Мои сцены'}
     P.decor={
         ['Организации']={'rp',0xffaf7f,'Сцены и команды'},['ДМЦ']={'med',0xff8eaa,'Приём по ID'},['Расценки']={'price',0x6adebb,'Услуги и счета'},
         ['ARZ Market']={'shop',0xa8a3ff,'Поиск по ID'},['Онлайн-лавки']={'market',0x79ceff,'Сравнение цен'},['Задачи']={'notes',0xffca71,'Дела и таймеры'},
         ['Мои сцены']={'studio',0xff9d87,'Редактор RP'},['Цели цен']={'target',0x98baff,'Пороги и история'},['Калькулятор']={'price',0x85e2a2,'Расчёт сделки'},
         ['История смен']={'clock',0x7adce7,'Доход за час'},['Статистика']={'chart',0x7ed7bb,'Результаты'},['Журнал']={'book',0xdaa0f2,'Записи и отмена'},
         ['Таксист']={'work',0xffbc68,'Поездки'},['Дальнобойщик']={'work',0xbcadff,'Рейсы'},['Настройки']={'settings',0x92beda,'Вид и управление'},
-        ['Торговый центр']={'shop',0x9fe5ca,'Скупка и продажа'}
+        ['Торговый центр']={'shop',0x9fe5ca,'Скупка и продажа'},['Объявления']={'studio',0xffb372,'AutoAd и шаблоны'}
     }
     function P.open(page,back)
+        if page~='Объявления' and P.ads then P.ads.stop('AutoAd остановлен при смене раздела.') end
+        if UI.dashboard.page~='Объявления' and UI.dashboard.page~='ДМЦ' then P.lastWork=UI.dashboard.page end
+        if RP.active and RP.active.afterDraft and (page~='ДМЦ' or UI.medOpen[0]) then RP.active.afterDraft=nil end
         if UI.dashboard.page~=page then
             if not back then
                 P.trail[#P.trail+1]=UI.dashboard.page
@@ -15032,6 +15089,7 @@ do
     end
     function P.marketTools()
         heading('Торговый центр','Локальные черновики, бюджет и оценка маржи')
+        if button('Объявление из плана##ad',-1) then P.open('Объявления');P.ads.tab=3 end
         local a,b,units=0,0,0
         for _,r in ipairs(Config.data.marketPlans.sell) do a=a+r.price*r.qty end
         for _,r in ipairs(Config.data.marketPlans.buy) do b=b+r.price*r.qty; units=units+r.qty end
@@ -15245,7 +15303,7 @@ do
     end
     function P.diagnostics()
         heading('Диагностика','Состояние модулей, регистрация команд и точные шаблоны выплат')
-        muted('Версия 4.1.0  /  '..(Storage.userProfile and 'Профиль Windows' or 'Папка игры'))
+        muted('Версия 4.2.0  /  '..(Storage.userProfile and 'Профиль Windows' or 'Папка игры'))
         wrapped(fromGame(tostring(Storage.path)))
         if V.failed then wrapped('Упрощённый режим. '..V.failed) end
         if V.imageFault then wrapped('Резервные значки. '..V.imageFault)
@@ -15836,7 +15894,7 @@ do
         local d,err=P.parseUpdate(raw)
         if not d then u.release=nil;u.latest=nil;write(u.link,'');u.status=err;return end
         u.checked=clock();u.latest=d.version
-        if P.versionCompare(d.version,'4.1.0')>0 then
+        if P.versionCompare(d.version,'4.2.0')>0 then
             u.release=d;write(u.link,d.url);u.status='Вышла новая версия: '..d.version
             if u.notified~=d.version then
                 u.notified=d.version
@@ -15845,7 +15903,7 @@ do
             end
         else
             u.release=nil;write(u.link,'')
-            u.status=P.versionCompare(d.version,'4.1.0')==0 and 'Установлена актуальная версия.' or 'Установленная версия новее опубликованной.'
+            u.status=P.versionCompare(d.version,'4.2.0')==0 and 'Установлена актуальная версия.' or 'Установленная версия новее опубликованной.'
         end
     end
     function P.updateStart()
@@ -15892,12 +15950,12 @@ do
         local u=P.update
         heading('Обновления','FEP mods')
         if #RELEASE_RSA_MODULUS~=512 then
-            accent('Установлена версия 4.1.0')
+            accent('Установлена версия 4.2.0')
             wrapped('Закрой игру и запусти установщик новой версии. Он проверит папку, сохранит копию прежнего скрипта и перенесёт настройки.')
             muted('Автоматическая проверка выключена. Ключ издателя для этой сборки не задан.')
             return
         end
-        accent('Установлено: 4.1.0')
+        accent('Установлено: 4.2.0')
         muted('Издатель: feplab Corporation')
         wrapped(#RELEASE_RSA_MODULUS==512 and 'Обновления: проверка RSA / SHA-256.' or 'Ключ издателя не настроен. Сетевые обновления отключены.')
         muted('Опубликовано: '..(u.latest or '—'))
@@ -15931,6 +15989,7 @@ do
     function P.help()
         heading('Помощь игроку','Никакой дополнительной настройки для открытия меню не нужно.')
         local steps={
+            {'Три режима','В верхней строке выбери WorkHelper, AutoAd или Больницу. /whad открывает объявления, /whmed — очередь ДМЦ.','Главная'},
             {'Оформление','/whstyle открывает темы, иллюстрации и плавность. /whsafe включает упрощённый вид и масштаб 100%.','Настройки'},
             {'Личные сцены','Собери до 12 реплик и проверь подстановки. /whpause ставит на паузу и продолжает. /whstop отменяет запуск.','Мои сцены'},
             {'Цены лавок','/whlive 554 открывает выбор. После ручной загрузки задай свой порог покупки или продажи. /whwatch открывает историю.','Цели цен'},
@@ -15949,18 +16008,619 @@ do
         end
     end
     P.patientId=buffer(8)
-    function P.medPage()
-        heading('Медицинский помощник','Приём пациента, команды и RP')
-        input('ID пациента',P.patientId)
-        if button('Открыть помощник пациента',-1) then openMedical(value(P.patientId)) end
-        if button('Отыгровки ДМЦ',-1) then choosePack(2);P.orgTab=1;P.sceneOnly=false;P.sceneAll=false;if P.rpSearch then write(P.rpSearch,'') end;P.open('Организации') end
-        if button('Расценки ДМЦ',-1) then P.priceChoice=1;P.priceCommand('') end
+    -- The three views share one ImGui frame, one chat queue and one settings writer.
+    do
+        local A={channel=Config.data.whChannel,body=buffer(513),gap=buffer(6),count=buffer(3),tab=1}
+        P.ads=A
+        write(A.gap,tostring(Config.data.whInterval));write(A.count,'2')
+        local function setChannel(id)
+            if Config.byChannel[id] then
+                A.channel=id;Config.set('whChannel',id);A.confirm=nil
+            end
+        end
+        local function nowEditing(channel,body,edit)
+            setChannel(channel);write(A.body,body);A.tab=1;A.edit=edit;A.remove=nil;A.confirm=nil
+            P.resetScroll=true
+        end
+        function A.station(body)
+            -- Read-only hint. Work with complete, named rows only, in any order.
+            if not bounded(body,16384) then return end
+            local best,delay,rows=nil,nil,0
+            for line in casefold(clean(body)):gmatch('[^\r\n]+') do
+                local town
+                if has(line,'лос-сантос') or has(line,'лос сантос') or line:match('%f[%a]ls%f[%A]') then town='LS'
+                elseif has(line,'лас-вентурас') or has(line,'лас вентурас') or line:match('%f[%a]lv%f[%A]') then town='LV'
+                elseif has(line,'сан-фиерро') or has(line,'сан фиерро') or line:match('%f[%a]sf%f[%A]') then town='SF' end
+                if town then
+                    local h,m,sec=line:match('(%d+)%s*час'),line:match('(%d+)%s*мин'),line:match('(%d+)%s*сек')
+                    if not h and not m and not sec then h,m,sec=line:match('(%d+):(%d%d):(%d%d)') end
+                    if not (h or m or sec) then return end
+                    local elapsed=(tonumber(h) or 0)*3600+(tonumber(m) or 0)*60+(tonumber(sec) or 0)
+                    if elapsed>86400 then return end
+                    rows=rows+1
+                    if not best or elapsed<delay then best,delay=town,elapsed end
+                end
+            end
+            if rows>=2 then return best,delay end
+        end
+        function A.command(args)
+            local raw=trim(fromGame(tostring(args or '')))
+            P.open('Объявления')
+            if raw=='' then return end
+            local id,body=raw:match('^/([a-zA-Z]+)%s*(.*)$')
+            if not id then id,body='ad',raw end
+            id=id:lower()
+            if not Config.byChannel[id] then UI.status='Такого канала нет. Например, /whad /vr Текст';return end
+            if #body>=A.body.size or body:find('[%c]') then UI.status='Слишком длинная строка или переносы.';return end
+            A.stop('AutoAd остановлен перед сменой текста.');nowEditing(id,body)
+        end
+        function A.save(channel,body,edit)
+            local message,err=Config.adLine(channel,body)
+            if not message then return nil,err end
+            local list=Config.data.whAds
+            if edit and not list[edit] then return nil,'Шаблон уже удалён.' end
+            for i,r in ipairs(list) do
+                if i~=edit and r.channel==channel and r.body==trim(body) then return nil,'Такой текст уже есть.' end
+            end
+            if not edit and #list>=48 then return nil,'В списке уже 48 объявлений.' end
+            local n=edit or #list+1
+            list[n]={channel=channel,body=trim(body)};Config.dirty=true
+            return n
+        end
+        function A.import()
+            -- Read a bounded copy of an existing profile. Ignore all execution flags.
+            local ok,data=pcall(openRead,getWorkingDirectory()..'/config/autoad.json')
+            if not ok or not data or type(data.configs)~='table' then
+                return nil,'Не найден или повреждён config/autoad.json. Ваши шаблоны сохранены.'
+            end
+            local copied,skipped=0,0
+            for i=1,math.min(#data.configs,20) do
+                local conf=data.configs[i]
+                if type(conf)=='table' and type(conf.adv)=='table' then
+                    for _,ch in ipairs(Config.channels) do
+                        local v=conf.adv[ch.id]
+                        if type(v)=='table' and type(v.messages)=='table' then
+                            for j=1,math.min(#v.messages,48) do
+                                local raw=v.messages[j]
+                                if bounded(raw,420) and A.save(ch.id,fromGame(raw)) then copied=copied+1
+                                else skipped=skipped+1 end
+                            end
+                        end
+                    end
+                end
+            end
+            return copied,'Добавлено '..copied..'  ·  пропущено '..skipped..'. Исходный профиль не менялся.'
+        end
+        function A.stop(reason)
+            local running=A.run
+            A.run=nil;A.confirm=nil
+            if running and reason then rpNote(reason) end
+        end
+        function A.prepare()
+            local body=value(A.body)
+            local msg,err=Config.adLine(A.channel,body)
+            if not msg then return nil,err end
+            local n,gap=value(A.count),value(A.gap)
+            if not n:match('^%d+$') or not number(n,5) or tonumber(n)<1 then return nil,'Задай от 1 до 5 отправок.' end
+            if not gap:match('^%d+$') or not number(gap,3600) or tonumber(gap)<60 then return nil,'Интервал от 60 до 3600 секунд.' end
+            if A.run or RP.active or UI.pendingChat then return nil,'Заверши текущую отправку или RP.' end
+            if type(sampIsLocalPlayerSpawned)~='function' or not sampIsLocalPlayerSpawned()
+                or type(sampIsChatInputActive)~='function' or type(sampIsDialogActive)~='function' then
+                return nil,'Серия доступна после входа, когда доступны проверки чата и диалогов.'
+            end
+            return {msg=msg,body=body,channel=A.channel,total=tonumber(n),gap=tonumber(gap)}
+        end
+        function A.start()
+            local r,why=A.prepare()
+            local old=A.confirm
+            A.confirm=nil
+            if not r then return nil,why end
+            if not old or old.msg~=r.msg or old.total~=r.total or old.gap~=r.gap then return nil,'Проверь изменённые параметры ещё раз.' end
+            if A.last and clock()-A.last<60 then return nil,'После отправки должно пройти 60 секунд.' end
+            r.at=clock()+3;r.sent=0;r.started=clock()
+            A.run=r;Config.set('whInterval',r.gap)
+            rpNote('AutoAd запущен. Для отмены — /whadstop или /whstop.')
+            return true
+        end
+        function A.tick(connected,spawned)
+            local r=A.run
+            if not r then return end
+            if type(sampIsChatInputActive)~='function' or type(sampIsDialogActive)~='function' then
+                A.stop('AutoAd остановлен. Проверка чата недоступна.');return
+            end
+            local now=clock()
+            if not connected or not spawned or RP.active or UI.medOpen[0] or UI.dashboard.page~='Объявления' then
+                A.stop('AutoAd остановлен.');return
+            end
+            if now<r.started or now>r.at+120 then A.stop('AutoAd остановлен после перерыва.');return end
+            if now<r.at then return end
+            if UI.pendingChat or sampIsChatInputActive() or sampIsDialogActive()
+                or (type(isPauseMenuActive)=='function' and isPauseMenuActive()) then
+                r.blocked=true;return
+            end
+            if r.blocked then r.blocked=false;r.at=now+3;return end
+            if Config.adLine(r.channel,r.body)~=r.msg then A.stop('AutoAd остановлен. Проверь текст.');return end
+            local ok,res=pcall(sampSendChat,r.msg)
+            if not ok or res==false then A.stop('AutoAd не смог передать сообщение в чат.');return end
+            r.sent=r.sent+1;A.last=now;r.at=now+r.gap
+            if r.sent>=r.total then A.stop('AutoAd завершён. Передано в чат '..r.sent..'.') end
+        end
+        local function entry(id,hint,b,w)
+            imgui.SetNextItemWidth(w or -1)
+            if imgui.InputTextWithHint then return imgui.InputTextWithHint('##'..id,hint,b.data,b.size) end
+            return input('##'..id,b)
+        end
+        local function buttons(labels,fn,selected,minw,prefix)
+            local width=imgui.GetContentRegionAvail().x
+            local cols=math.min(#labels,math.max(1,math.floor((width+9)/((minw or 125)*Config.data.uiScale+9))))
+            local w=math.floor((width-(cols-1)*9)/cols)
+            for i,s in ipairs(labels) do
+                if (i-1)%cols~=0 then imgui.SameLine() end
+                if UI.choice(s..'##'..prefix..i,i==selected,w,30*Config.data.uiScale) then fn(i) end
+            end
+        end
+        local function card(id,title,info,art,shade)
+            return V.tile(id,-1,58,function(c)
+                local x=15
+                rect(c,0,0,c.w,58,V.mix(c.card,shade,.08+.11*c.hot),11)
+                if Config.data.pictures and c.w>265 and V.object(c,art,6,3,52) then x=68
+                else rect(c,1,13,3,32,shade,2) end
+                text(c,x,8,17,ink,title,c.w-x-10,true)
+                text(c,x,32,14,shade,info,c.w-x-10)
+            end,title..'   ·   '..info)
+        end
+        local function editor()
+            local ch=Config.byChannel[A.channel]
+            local room=imgui.GetContentRegionAvail().x
+            imgui.SetNextItemWidth(-1)
+            if imgui.BeginCombo('##adchannel','/'..ch.id..'   ·   '..ch.label) then
+                for _,item in ipairs(Config.channels) do
+                    if imgui.Selectable('/'..item.id..'   '..item.label,item.id==ch.id) then setChannel(item.id) end
+                end
+                imgui.EndCombo()
+            end
+            if entry('adtext','Напиши объявление без команды',A.body) then A.confirm=nil;A.editNote=nil end
+            ch=Config.byChannel[A.channel]
+            local body=value(A.body)
+            local msg,why=Config.adLine(A.channel,body)
+            local len=#toGame(body)
+            local display=body=='' and 'Здесь появится текст для чата' or '/'..A.channel..' '..body
+            local status=(msg and 'Готово' or 'Черновик')..'    ·    '..len..' / '..ch.max..'    ·    /'..ch.id
+            V.tile(nil,-1,64,function(c)
+                local tint=msg and mint or peach
+                rect(c,0,0,c.w,64,c.card,11)
+                text(c,14,8,13,tint,status,c.w-26,true)
+                text(c,14,30,16,ink,display,c.w-26)
+                rect(c,12,57,c.w-24,2,u32(theme().base),1)
+                rect(c,12,57,(c.w-24)*math.min(1,len/ch.max),2,tint,1)
+            end,status)
+            if UI.room()<715 or len>54 or not V.enabled() then wrapped(display) end
+            if why then muted(why) end
+            if msg then
+                local labels={'Вставить в чат',A.edit and 'Сохранить правки' or 'В шаблоны','Очистить'}
+                buttons(labels,function(i)
+                    if i==1 then
+                        if A.run or RP.active or UI.pendingChat then UI.status='Останови серию или отыгровку.'
+                        else UI.pendingChat,UI.pendingPatient=msg,nil;UI.showMain[0]=false;A.confirm=nil end
+                    elseif i==2 then
+                        local n,err=A.save(A.channel,body,A.edit)
+                        if n then A.edit=n;UI.status='Сохранено в шаблонах.' else UI.status=err end
+                    else nowEditing(A.channel,'') end
+                end,nil,158,'adact')
+            elseif body~='' and button('Очистить##ad',-1) then nowEditing(A.channel,'') end
+            if A.run then return end
+            imgui.Separator()
+            if not A.series then
+                if button('Настроить серию##ad',-1) then A.series=true end
+                muted('Разовая вставка оставляет текст в чате. Для отправки нажми Enter.')
+                return
+            end
+            accent('Серия сообщений')
+            if P.otherAds then muted('Обнаружен отдельный AutoAd. Останови его таймер, чтобы избежать дублей.') end
+            local wide=room>=410*Config.data.uiScale
+            if entry('adcount','Число',A.count,64*Config.data.uiScale) then A.confirm=nil end
+            imgui.SameLine();txt('раз, 1–5')
+            if wide then imgui.SameLine() end
+            if entry('adgap','Секунды',A.gap,85*Config.data.uiScale) then A.confirm=nil end
+            imgui.SameLine();txt('секунд, 60–3600')
+            muted('Только для разрешённых сервером сообщений. Диалоги и оплату подтверждаешь сам.')
+            if A.confirm then
+                local r=A.confirm
+                wrapped('/'..r.channel..' '..r.body)
+                accent(r.total..' раз с интервалом '..r.gap..' с')
+                if button('Начать через 3 секунды##ads',-1) then
+                    local ok,err=A.start();if not ok then UI.status=err end
+                end
+            elseif button('Проверить серию##ads',-1) then
+                local r,err=A.prepare();A.confirm=r;UI.status=err or ''
+            end
+            if button('Свернуть##ads',-1) then A.series=false;A.confirm=nil end
+        end
+        function A.page()
+            local r=A.run
+            if r then
+                local left=math.max(0,r.at-clock())
+                card(nil,'/'..r.channel..'    '..r.sent..' из '..r.total,r.blocked and 'Пауза до закрытия чата или окна' or 'Следующая отправка через '..left..' с',15,mint)
+                wrapped(r.body)
+                if button('Остановить серию##ads',-1) then A.stop('AutoAd остановлен.') end
+                muted('Можно закрыть меню. /whadstop отменяет серию. Смена раздела тоже остановит её.')
+                return
+            end
+            local list=Config.data.whAds
+            buttons({'Редактор','Шаблоны  '..#list,'Из планов'},function(i) A.tab=i;A.remove=nil;A.confirm=nil end,A.tab,106,'adv')
+            if A.tab==1 then editor();return end
+            if A.tab==2 then
+                if button('Импорт из autoad.json##ads',-1) then local _,info=A.import();UI.status=info end
+                if #list==0 then muted('Сохрани объявление в редакторе или перенеси тексты из профиля AutoAd.');return end
+                if A.undo and #list<48 and button('Вернуть удалённый текст##ads',-1) then
+                    local ix,why=A.save(A.undo.channel,A.undo.body);if not ix then UI.status=why end;A.undo=nil
+                end
+                local remove
+                for i,item in ipairs(list) do
+                    UI.pushID(i)
+                    accent('/'..item.channel..'   ·   '..Config.byChannel[item.channel].label)
+                    wrapped(item.body)
+                    if button('Править##ads') then nowEditing(item.channel,item.body,i) end
+                    UI.next(300);if button('Копия##ads') then nowEditing(item.channel,item.body) end
+                    UI.next(400)
+                    if button(A.remove==i and 'Точно удалить?##ads' or 'Удалить##ads') then
+                        if A.remove==i then remove=i else A.remove=i end
+                    end
+                    imgui.PopID();imgui.Separator()
+                end
+                if remove then
+                    A.undo=table.remove(list,remove);A.edit=nil;A.remove=nil;Config.dirty=true
+                end
+            else
+                local count=0
+                for _,kind in ipairs({'sell','buy'}) do
+                    for i,r in ipairs(Config.data.marketPlans[kind]) do
+                        count=count+1
+                        local textBody=(kind=='sell' and 'Продам ' or 'Куплю ')..r.name..', '..r.qty..' шт. по '..formatMoney(r.price)..' за шт.'
+                        if card('adplan-'..kind..i,r.name,(kind=='sell' and 'Продажа' or 'Покупка')..'   ·   '..r.qty..' шт.   ·   '..formatMoney(r.price)..' за шт.',kind=='sell' and 3 or 2,kind=='sell' and mint or peach) then
+                            nowEditing('ad',textBody)
+                        end
+                    end
+                end
+                if count==0 then muted('Добавь позицию в план продажи или скупки в каталоге.') end
+                if button('Открыть каталог##ad',-1) then ArchiveMarket.search('') end
+            end
+        end
+        local H={waiting={},finished=0,service=1,tab=1}
+        P.clinic=H
+        H.services={
+            {'Лечение','/heal','Помощь пациенту','heal'},
+            {'Охранник','/healactor','Помощь сопровождающему','healactor'},
+            {'Медкарта','/medcard','Медкарта','med'},
+            {'Страховка','/givemedinsurance','Медицинская страховка'},
+            {'Военкомат','/mticket','Справка для военкомата','mticket'},
+            {'Пилот','/medcheck','Справка для пилота','medosm'},
+            {'Рецепт','/recept','Рецепт','recept'},
+            {'Выдача','/antibiotik','Выдача по рецепту','ant'},
+            {'Зависимость','/healbad','Приём по поводу зависимости','healbad'}
+        }
+        local priceKeys={'heal','heal_vc','healactor','healactor_vc','medosm','mticket','healbad','recept','ant','med7','med14','med30','med60'}
+        local names,labels={},{}
+        local rateIndex=0
+        for title in ORG_PRICE_PRESETS.dmc:gmatch('([^:\n]+):[^\n]*') do
+            rateIndex=rateIndex+1;names[priceKeys[rateIndex]]=title
+        end
+        for i,s in ipairs(H.services) do labels[i]=s[1] end
+        function H.key()
+            local k=H.services[H.service][4]
+            if k=='med' then return MED.cardTerm and ({'med7','med14','med30','med60'})[MED.cardTerm+1] end
+            if (k=='heal' or k=='healactor') and Config.data.whCity=='VC' then return k..'_vc' end
+            return k
+        end
+        function H.tariff(key)
+            if not key then return end
+            local source=Config.data.orgPrices.dmc
+            if H.source~=source then
+                H.rates={};H.source=source
+                for line in source:gmatch('[^\r\n]+') do
+                    local name,val=line:match('^%s*(.-)%s*:%s*(.-)%s*$')
+                    if name then H.rates[casefold(name)]=money(val) end
+                end
+            end
+            return H.rates[casefold(names[key])]
+        end
+        function H.fill()
+            local n=H.tariff(H.key())
+            write(MED.price,n and n<=999999999 and string.format('%.0f',n) or '')
+            H.review=nil
+        end
+        function H.choose(i)
+            H.service=i;MED.selected=nil;MED.cardTerm=nil;MED.cardStatus=nil;write(MED.qty,'1')
+            H.fill()
+        end
+        function H.readRates()
+            local ok,data=pcall(openRead,getWorkingDirectory()..'/Hospital Helper/Settings.json')
+            H.import=nil
+            if not ok or not data or type(data.price)~='table' then return nil,'Не прочитан Hospital Helper/Settings.json.' end
+            local changes={}
+            for _,key in ipairs(priceKeys) do
+                local raw=data.price[key]
+                if (type(raw)=='number' and raw==math.floor(raw)) or (bounded(raw,24) and raw:match('^%d+$')) then
+                    local n=number(raw,999999999)
+                    if n and n~=H.tariff(key) then changes[#changes+1]={key=key,n=n} end
+                end
+            end
+            if #changes==0 then return nil,'Нет новых цен для импорта.' end
+            H.import=changes
+            return true
+        end
+        function H.applyRates()
+            local buf=P.orgPriceBuffers.dmc
+            if not H.import then return nil,'Нет цен для переноса.' end
+            if ffi.string(buf.data)~=Config.data.orgPrices.dmc then return nil,'Сначала сохрани правки в расценках ДМЦ.' end
+            local lines={}
+            for s in (Config.data.orgPrices.dmc..'\n'):gmatch('(.-)\n') do lines[#lines+1]=s end
+            for _,v in ipairs(H.import) do
+                local k=names[v.key];local found=false
+                for i,line in ipairs(lines) do
+                    local name=line:match('^%s*(.-)%s*:')
+                    if name and casefold(name)==casefold(k) then
+                        lines[i]=name..': '..v.n;found=true
+                    end
+                end
+                if not found then lines[#lines+1]=k..': '..v.n end
+            end
+            local result=table.concat(lines,'\n')
+            if #result>=buf.size then return nil,'Недостаточно места в прайсе.' end
+            H.previous=Config.data.orgPrices.dmc;H.replaced=result
+            write(buf,result);Config.data.orgPrices.dmc=result;Config.dirty=true
+            H.import=nil;H.fill()
+            return true
+        end
+        function H.undoRates()
+            local buf=P.orgPriceBuffers.dmc
+            if not H.previous or H.replaced~=Config.data.orgPrices.dmc or ffi.string(buf.data)~=H.replaced then
+                return nil,'Прайс уже менялся. Текущие цены сохранены.'
+            end
+            Config.data.orgPrices.dmc=H.previous;write(buf,H.previous);Config.dirty=true
+            H.previous=nil;H.replaced=nil;H.fill();return true
+        end
+        function H.clear()
+            H.waiting={};H.near=nil;H.finished=0;H.review=nil;H.import=nil;MED.player=nil;MED.selected=nil
+            write(P.patientId,'');write(MED.price,'');write(MED.qty,'1')
+        end
+        function H.scan()
+            H.near=nil
+            if not PLAYER_PED or type(getAllChars)~='function' or type(sampGetPlayerIdByCharHandle)~='function'
+                or type(getCharCoordinates)~='function' or type(doesCharExist)~='function' then
+                return nil,'Список рядом недоступен. Можно открыть приём по ID.'
+            end
+            local ok,list=pcall(function()
+                local px,py,pz=getCharCoordinates(PLAYER_PED)
+                local seen,found={},{}
+                for _,ped in ipairs(getAllChars()) do
+                    if ped~=PLAYER_PED and doesCharExist(ped) then
+                        local good,id=sampGetPlayerIdByCharHandle(ped)
+                        if good and type(id)=='number' and id>=0 and id<=1003 and not seen[id] then
+                            local x,y,z=getCharCoordinates(ped)
+                            local distance=math.sqrt((x-px)^2+(y-py)^2+(z-pz)^2)
+                            if distance<=5 then
+                                local nick=patientNick(id)
+                                if nick then seen[id]=true;found[#found+1]={id=id,nick=nick,distance=distance} end
+                            end
+                        end
+                    end
+                end
+                table.sort(found,function(a,b) return a.distance<b.distance end)
+                return found
+            end)
+            if not ok then return nil,'Список изменился. Обнови или введи ID вручную.' end
+            H.near=list;H.nearAt=clock()
+            return true
+        end
+        function H.add(raw)
+            raw=trim(tostring(raw or ''))
+            local id=raw:match('^%d+$') and number(raw,1003)
+            local nick=id and patientNick(id)
+            if not nick then return nil,'Введи ID игрока в сети.' end
+            for _,p in ipairs(H.waiting) do if p.id==id then return nil,'Этот ID уже в очереди. Проверь ник.' end end
+            if #H.waiting>=12 then return nil,'Очередь заполнена, максимум 12 игроков.' end
+            table.insert(H.waiting,{id=id,nick=nick,at=clock()})
+            return true
+        end
+        function H.accept(p)
+            if not samePatient(p) then UI.status='ID изменился или игрок вышел. Удали запись из очереди.';return end
+            openMedical(tostring(p.id))
+        end
+        function H.onOpen(p)
+            if RP.active and RP.active.patient then rpStop() end
+            P.open('ДМЦ');H.near=nil
+            H.tab=1;H.choose(1);H.since=clock()
+            write(P.patientId,'')
+            for i,r in ipairs(H.waiting) do
+                if r.id==p.id and r.nick==p.nick then table.remove(H.waiting,i);break end
+            end
+        end
+        function H.command(args)
+            if trim(tostring(args or ''))~='' then openMedical(args) else P.open('ДМЦ') end
+        end
+        function H.endVisit()
+            if RP.active and RP.active.patient then rpStop() end
+            if MED.player and samePatient(MED.player) then H.finished=H.finished+1 end
+            MED.player=nil;MED.selected=nil;H.review=nil
+            P.open('ДМЦ')
+        end
+        function H.beginRP(draft)
+            if RP.active or not samePatient(MED.player) then UI.status='Проверь игрока или дождись окончания RP.';return end
+            local s=H.services[H.service]
+            local scene=medSceneByName(s[3])
+            if not scene then UI.status='Эта сцена недоступна.';return end
+            local msg,why
+            if draft then msg,why=MED.build(s[2]);if not msg then UI.status=why;return end end
+            choosePack(2);RP.selection=scene
+            if rpStart('',MED.player) then RP.active.afterDraft=msg;H.review=nil end
+        end
+        function H.panel()
+            local p=MED.player
+            if not p or not samePatient(p) then
+                muted('Игрок вышел или сменил ID. Черновики заблокированы.')
+                if button('Вернуться к очереди##med',-1) then H.endVisit() end
+                return
+            end
+            card(nil,fromGame(p.nick)..'     /     ID '..p.id,'Приём   '..duration(math.max(0,clock()-H.since))..'     ·     В очереди  '..#H.waiting,1,mint)
+            buttons({'Услуги','Все сцены','В очередь'},function(i)
+                if i==3 then P.open('ДМЦ')
+                elseif H.tab~=i then
+                    if i==1 then H.choose(H.service)
+                    else write(MED.price,'');write(MED.qty,'1');MED.cardTerm=nil;MED.cardStatus=nil end
+                    H.tab=i;H.review=nil
+                end
+            end,H.tab,102,'clinic')
+            if not UI.medOpen[0] then return end
+            if H.tab==2 then medicalUI();return end
+            if RP.active then RP.panel() end
+            local ncol=UI.room()>=420 and 3 or UI.room()>=270 and 2 or 1
+            local width=math.floor((imgui.GetContentRegionAvail().x-9*(ncol-1))/ncol)
+            for i,name in ipairs(labels) do
+                if (i-1)%ncol~=0 then imgui.SameLine() end
+                if UI.choice(name..'##svc'..i,H.service==i,width,31*Config.data.uiScale) then H.choose(i) end
+            end
+            local s=H.services[H.service]
+            local kind=MED_ACTION[s[2]]
+            if H.service==1 or H.service==2 then
+                buttons({'San Andreas','Vice City'},function(i) Config.set('whCity',i==1 and 'SA' or 'VC');H.fill() end,Config.data.whCity=='SA' and 1 or 2,134,'city')
+            end
+            if kind=='card' then
+                local prev=MED.cardTerm
+                buttons(MED.terms,function(i) MED.cardTerm=i-1 end,MED.cardTerm and MED.cardTerm+1,85,'term')
+                if MED.cardTerm~=prev then H.fill() end
+                imgui.SetNextItemWidth(-1)
+                if imgui.BeginCombo('##cardMark',MED.cardStatus and MED.statuses[MED.cardStatus+1] or 'Выбери игровую отметку') then
+                    for i,title in ipairs(MED.statuses) do if imgui.Selectable(title,MED.cardStatus==i-1) then MED.cardStatus=i-1 end end
+                    imgui.EndCombo()
+                end
+            end
+            if kind=='card' or kind=='price' then
+                if entry('medprice','Цена',MED.price,math.min(165*Config.data.uiScale,imgui.GetContentRegionAvail().x*.47)) then H.review=nil end
+                UI.next(305)
+                if button('Из прайса##med') then H.fill() end
+                local n=money(value(MED.price))
+                if n then UI.next(485);muted('Сумма   '..formatMoney(n)) end
+            elseif type(kind)=='number' then
+                entry('medqty','Шт.',MED.qty,80)
+                UI.next(285);muted('Количество от 1 до '..kind)
+                local unit,qty=H.tariff(H.key()),number(value(MED.qty),kind)
+                if unit and qty and qty>0 then UI.next(510);muted('Сумма   '..formatMoney(unit*qty)) end
+            end
+            local msg,why=MED.build(s[2])
+            if msg then accent(msg..'     ·     Enter вручную') else muted(why) end
+            if not RP.active then
+                buttons({'Смотреть RP','Вставить','RP + чат'},function(i)
+                    if i==1 then H.review=not H.review
+                    elseif i==2 then medDraft(s[2])
+                    else H.beginRP(true) end
+                end,nil,112,'visit')
+                if H.review then
+                    local scene=medSceneByName(s[3])
+                    if scene then
+                        for i,line in ipairs(scene.lines) do
+                            local txtLine,errorText=rpLine(line,rpValues())
+                            wrapped(i..'. '..(txtLine and fromGame(txtLine) or errorText or line))
+                        end
+                        if button('Только отыгровка##med',-1) then H.beginRP(false) end
+                    end
+                end
+            end
+            if UI.status~='' then wrapped(UI.status) end
+            muted('«RP + чат» произносит реплики и вставляет команду после финала. Сверь цену с сервером.')
+            if button('Завершить приём##med',-1) then H.endVisit() end
+        end
+        function H.page()
+            card(nil,'Приёмная ДМЦ','В очереди  '..#H.waiting..'    ·    Завершено  '..H.finished..'    ·    /whmed ID',1,mint)
+            if MED.player and samePatient(MED.player) then
+                if button('Продолжить приём  /  ID '..MED.player.id..'##resume',-1) then
+                    UI.medOpen[0]=true;UI.showMain[0]=false;UI.status=''
+                end
+            end
+            entry('whPatient','Игровой ID пациента',P.patientId)
+            buttons({'Открыть по ID','Добавить в очередь'},function(i)
+                if i==1 then openMedical(value(P.patientId))
+                else local ok,err=H.add(value(P.patientId));UI.status=err or 'Добавлено в очередь.';if ok then write(P.patientId,'') end end
+            end,nil,183,'patients')
+            if button('Игроки рядом  /  до 5 м##local',-1) then
+                local ok,err=H.scan();UI.status=err or ''
+            end
+            if H.near and (clock()-H.nearAt>15 or clock()<H.nearAt) then H.near=nil end
+            if H.near then
+                if #H.near==0 then muted('Рядом никого нет. Обнови список или введи ID.') end
+                for i=1,math.min(6,#H.near) do
+                    local p=H.near[i]
+                    if button(string.format('%d    %s    ·    %.1f м##near%d',p.id,fromGame(p.nick),p.distance,i),-1) then
+                        H.accept(p);return
+                    end
+                end
+                imgui.Separator()
+            end
+            if #H.waiting>0 then
+                for i,p in ipairs(H.waiting) do
+                    local valid=samePatient(p)
+                    UI.pushID(i)
+                    if button('Убрать##queue') then table.remove(H.waiting,i);imgui.PopID();break end
+                    UI.next(405)
+                    local label=valid and (p.id..'  /  '..fromGame(p.nick)..'    '..duration(math.max(0,clock()-p.at))) or ('ID '..p.id..'   ·   недоступен')
+                    if button(label..'##queue',-1) and valid then H.accept(p);imgui.PopID();break end
+                    imgui.PopID()
+                end
+            else muted('Очередь действует до отключения от сервера. Для приёма можно сразу ввести /whhm 42.') end
+            imgui.Separator()
+            buttons({'Отыгровки ДМЦ','Расценки ДМЦ'},function(i)
+                if i==1 then choosePack(2);P.orgTab=1;P.sceneOnly=false;P.sceneAll=false;if P.rpSearch then write(P.rpSearch,'') end;P.open('Организации')
+                else P.priceChoice=1;P.priceCommand('') end
+            end,nil,150,'links')
+            if button('Сравнить цены с Hospital Helper##prices',-1) then
+                local ok,err=H.readRates();UI.status=err or ''
+            end
+            if H.import then
+                muted('Слева текущие цены ДМЦ, справа цены из Settings.json. Перенос заменит эти строки.')
+                for _,v in ipairs(H.import) do
+                    local old=H.tariff(v.key)
+                    wrapped(names[v.key]..'    '..(old and formatMoney(old) or '—')..'  →  '..formatMoney(v.n))
+                end
+                if button('Применить цены##import') then local ok,err=H.applyRates();UI.status=err or 'Цены обновлены.' end
+                UI.next(350);if button('Отмена##import') then H.import=nil end
+            elseif H.previous then
+                if button('Отменить перенос цен##rates',-1) then local ok,err=H.undoRates();UI.status=err or 'Прежний прайс восстановлен.' end
+            end
+        end
+        function P.switchMode(i)
+            if i~=3 and RP.active and RP.active.patient then rpStop() end
+            if i==1 then P.open(P.lastWork or 'Главная')
+            elseif i==2 then P.open('Объявления')
+            elseif i==3 then P.open('ДМЦ') end
+        end
+        function P.modeCommand(raw)
+            local number=tonumber(trim(tostring(raw or '')))
+            if number==1 or number==2 or number==3 then P.switchMode(number)
+            else P.open('Главная');UI.status='Режимы    /whmode 1  WorkHelper     /whmode 2  AutoAd     /whmode 3  Больница' end
+        end
+        function P.modeStrip()
+            local mode=UI.medOpen[0] and 3 or UI.dashboard.page=='ДМЦ' and 3 or UI.dashboard.page=='Объявления' and 2 or 1
+            local width=imgui.GetContentRegionAvail().x
+            local w=math.floor((width-18)/3)
+            for i,label in ipairs(UI.room()<395 and {'WH','AutoAd','ДМЦ'} or {'WorkHelper','AutoAd','Больница'}) do
+                if i~=1 then imgui.SameLine() end
+                if P.segment('whmode'..i,label,mode==i,w,34) then
+                    if i~=mode or UI.medOpen[0] then P.switchMode(i) end
+                end
+            end
+        end
+        function P.cancelAll()
+            if A.run then A.stop('AutoAd остановлен.');if not RP.active then return end end
+            rpStop()
+        end
     end
+
+    P.medPage=P.clinic.page
     P.pages={
         {'Главная',P.quick,'ОБЗОР'},{'Быстрый старт',P.help,'ОБЗОР'},
         {'Таксист',TaxiModule.renderMenu,'РАБОТА'},{'Дальнобойщик',TruckerModule.renderMenu,'РАБОТА'},{'История смен',P.shiftsUI,'РАБОТА'},
         {'ARZ Market',marketUI,'ТОРГОВЛЯ'},{'Онлайн-лавки',P.liveUI,'ТОРГОВЛЯ'},{'Цели цен',P.watchPage,'ТОРГОВЛЯ'},
-        {'Торговый центр',P.marketTools,'ТОРГОВЛЯ'},{'Калькулятор',UI.tradeCalculator,'ТОРГОВЛЯ'},
+        {'Торговый центр',P.marketTools,'ТОРГОВЛЯ'},{'Калькулятор',UI.tradeCalculator,'ТОРГОВЛЯ'},{'Объявления',P.ads.page,'ТОРГОВЛЯ'},
         {'Организации',organizationUI,'RP'},{'Мои сцены',RP.studio,'RP'},{'Расценки',organizationPricesUI,'RP'},{'ДМЦ',P.medPage,'RP'},
         {'Статистика',P.analytics,'УЧЁТ'},{'Журнал',UI.journal,'УЧЁТ'},{'Задачи',P.tasksUI,'УЧЁТ'},
         {'Настройки',settings,'СИСТЕМА'},{'Диагностика',P.diagnostics,'СИСТЕМА'},{'Обновления',P.updateUI,'СИСТЕМА'}
@@ -15996,8 +16656,8 @@ do
             if logo then imgui.Image(P.logo,vec(43*s,43*s));imgui.SameLine() end
             V.tile(nil,w-(logo and (43*s+9) or 0),48,function(c)
                 text(c,0,1,18,ink,'WorkHelper',c.w,true)
-                text(c,1,25,13,c.accent,'ULTRA   4.1',c.w,true)
-            end,'WorkHelper\nULTRA 4.1')
+                text(c,1,25,13,c.accent,'ULTRA   4.2',c.w,true)
+            end,'WorkHelper\nULTRA 4.2')
             imgui.Spacing()
             local idx=1
             for i,g in ipairs(P.groups) do if P.valid[UI.dashboard.page][3]==g[2] then idx=i;break end end
@@ -16026,6 +16686,7 @@ do
         imgui.SameLine()
     end
     P.captions={
+        ['Объявления']='11 каналов  /  черновики, шаблоны и серии',
         ['Организации']='Выбери отыгровку или открой предпросмотр.',
         ['Мои сцены']='Сохраняй свои сценарии и проверяй реплики.',
         ['Расценки']='Выбери услугу, укажи количество и подготовь счёт.',
@@ -16050,9 +16711,10 @@ do
         end
         if imgui.BeginChild('workspace',vec(0,0),false) then
             imgui.SetWindowFontScale(scale)
+            P.modeStrip()
             local current=P.valid[UI.dashboard.page][3]
             local tabs=P.tabs[current]
-            if UI.dashboard.page~='Главная' then
+            if UI.dashboard.page~='Главная' and UI.dashboard.page~='Объявления' and UI.dashboard.page~='ДМЦ' then
                 local width=imgui.GetContentRegionAvail().x
                 local cols=math.min(#tabs,math.max(2,math.floor(width/(119*scale))))
                 local w=math.floor((width-9*(cols-1))/cols)
@@ -16075,6 +16737,7 @@ do
                     P.resetScroll=false
                 end
                 local section=page
+                if page=='Объявления' then section=page..P.ads.tab end
                 if page=='Организации' then section=section..(P.orgTab or 1)..tostring(RP.detail==true)
                 elseif page=='ARZ Market' then section=section..(ArchiveMarket.tab or 1)..tostring(ArchiveMarket.selected~=nil) end
                 V.beginPage(section)
@@ -17505,7 +18168,15 @@ end,function()
         if UI.medOpen[0] then
             imgui.SetNextWindowSize(vec(math.min(mw,800),math.min(mh,580)),imgui.Cond.FirstUseEver)
             imgui.SetNextWindowSizeConstraints(vec(math.min(mw,620),math.min(mh,350)),vec(mw,mh))
-            if imgui.Begin('WorkHelper ULTRA · ДМЦ',UI.medOpen) then v.beginPage('hospital');medicalUI();v.endPage() end
+            if imgui.Begin('WorkHelper ULTRA · ДМЦ',UI.medOpen) then
+                imgui.SetWindowFontScale(Config.data.uiScale)
+                UI.pro.modeStrip()
+                if UI.medOpen[0] then
+                    v.beginPage('hospital'..UI.pro.clinic.tab)
+                    UI.pro.clinic.panel()
+                    v.endPage()
+                end
+            end
             imgui.End()
             return
         end
@@ -17513,7 +18184,7 @@ end,function()
         imgui.SetNextWindowSize(vec(math.min(1100,mw),math.min(728,mh)),imgui.Cond.FirstUseEver)
         imgui.SetNextWindowSizeConstraints(vec(math.min(mw,660),math.min(mh,390)),vec(mw,mh))
         imgui.SetNextWindowPos(vec(screen.x*.5,screen.y*.5),imgui.Cond.FirstUseEver,vec(.5,.5))
-        if imgui.Begin('WorkHelper ULTRA     /     FEP mods     /     4.1.0###workhelper-ultra',UI.showMain) then
+        if imgui.Begin('WorkHelper ULTRA     /     FEP mods     /     4.2.0###workhelper-ultra',UI.showMain) then
             UI.pro.draw()
         end
         imgui.End()
@@ -17606,6 +18277,7 @@ local function installEvents()
         Profile.data,Profile.requested,lastMarketDialog=nil,nil,nil
         UI.pendingChat,UI.pendingPatient,UI.pendingStats=nil,nil,nil
         MED.player,UI.medOpen[0],RP.active=nil,false,nil
+        UI.pro.ads.stop();UI.pro.clinic.clear()
         Shift.reset()
     end
     attach('onConnectionLost',function()
@@ -17631,6 +18303,10 @@ local function installEvents()
     attach('onShowDialog',function(id,style,title,_,__,text)
         local t, body = fromGame(clean(title)), fromGame(clean(text))
         local lt = casefold(t)
+        if has(lt,'выберите радиостанцию') and UI.dashboard.page=='Объявления' then
+            local town,seconds=UI.pro.ads.station(body)
+            if town then rpNote('Радио '..town..'   ·   наименьшее время в списке '..duration(seconds)..'. Выбери станцию сам.') end
+        end
         if has(lt,'статистика') or has(lt,'навыки') or has(lt,'профессии') or lt == 'stats' then
             readSkillLines(body)
             Profile.read(t,body)
@@ -17656,6 +18332,7 @@ function onScriptTerminate(script,_)
     if type(thisScript) ~= 'function' or script ~= thisScript() then return end
     finishMiniPlacement()
     UI.pro.updateStop()
+    UI.pro.ads.stop()
     if UI.pro.live.pending then os.remove(UI.pro.live.pending.path); UI.pro.live.pending=nil end
     for _, m in ipairs(JobManager.modules) do if Stats.running[m.id] then Stats.toggle(m.id) end end
     if Config.dirty then Storage.save(Config) end
@@ -17665,12 +18342,14 @@ function main()
     while not isSampLoaded() do wait(100) end
     while not isSampAvailable() do wait(100) end
     local commands = {
+        {'whad',UI.pro.ads.command},{'whmed',UI.pro.clinic.command},{'whmode',UI.pro.modeCommand},
+        {'whadstop',function() UI.pro.ads.stop('AutoAd остановлен.') end},
         {'whsafe',UI.pro.basic},{'whstyle',function() UI.pro.open('Настройки');UI.pro.resetScroll=true end},
         {'whstudio',function() UI.pro.open('Мои сцены') end},{'whpause',RP.pause},{'whwatch',function() UI.pro.open('Цели цен') end},
         {'whtimer',UI.pro.timerCommand},{'whcash',UI.pro.cash},{'whshifts',function() UI.pro.open('История смен') end},
         {'wh',toggleMenu},{'workhelper',toggleMenu},{'whmarket',UI.pro.marketCommand},{'whlog',function() UI.pro.open('Журнал') end},{'whnext',nextRP},
         {'whprice',UI.pro.priceCommand},{'whhome',UI.pro.homeCommand},{'whstats',function() UI.pro.open('Статистика') end},
-        {'whrp',rpStart},{'whstop',rpStop},{'whhm',openMedical},{'whdiag',function() UI.pro.open('Диагностика') end},{'whtasks',function() UI.pro.open('Задачи') end},{'whcalc',function() UI.pro.open('Калькулятор') end},{'whtrade',function() UI.pro.open('Торговый центр') end},{'whlive',UI.pro.liveCommand},{'fepwh',toggleMenu},{'whupdate',function() UI.pro.open('Обновления') end}
+        {'whrp',rpStart},{'whstop',UI.pro.cancelAll},{'whhm',openMedical},{'whdiag',function() UI.pro.open('Диагностика') end},{'whtasks',function() UI.pro.open('Задачи') end},{'whcalc',function() UI.pro.open('Калькулятор') end},{'whtrade',function() UI.pro.open('Торговый центр') end},{'whlive',UI.pro.liveCommand},{'fepwh',toggleMenu},{'whupdate',function() UI.pro.open('Обновления') end}
     }
     for _, row in ipairs(commands) do
         local ok, result
@@ -17687,9 +18366,20 @@ function main()
         local checked,defined = pcall(sampIsChatCommandDefined,'hm')
         free = checked and not defined
     end
+    if free and type(doesFileExist)=='function' then
+        local ok,found=pcall(doesFileExist,getWorkingDirectory()..'\\Hospital Helper.lua')
+        if ok and found then free=false end
+    end
+    if free and type(sampIsChatCommandDefined)=='function' then
+        local ok,found=pcall(sampIsChatCommandDefined,'hh');if ok and found then free=false end
+    end
     if free then pcall(sampRegisterChatCommand,'hm',openMedical) end
-    print('[WorkHelper] 4.1.0 initialized. Menu: /wh; hospital: /whhm ID')
-    pcall(sampAddChatMessage,'[FEP] WorkHelper ULTRA 4.1.0  |  /wh  /whmarket  /whlive  /whprice',0x52DACA)
+    if type(sampIsChatCommandDefined)=='function' then
+        local ok,found=pcall(sampIsChatCommandDefined,'autoad')
+        UI.pro.otherAds=ok and found or false
+    end
+    print('[WorkHelper] 4.2.0 initialized. Menu: /wh; hospital: /whhm ID')
+    pcall(sampAddChatMessage,'[FEP] WorkHelper ULTRA 4.2.0  |  /wh   /whad   /whmed   /whmarket',0x52DACA)
     local ok, lib = pcall(require,'samp.events')
     if not ok or type(lib)~='table' then ok,lib=pcall(require,'lib.samp.events') end
     if ok and type(lib) == 'table' then
@@ -17726,9 +18416,15 @@ function main()
         if UI.pendingChat then
             local msg,patient = UI.pendingChat,UI.pendingPatient
             UI.pendingChat,UI.pendingPatient = nil,nil
-            if isReady() and (not patient or samePatient(patient)) then
-                sampSetChatInputEnabled(true); sampSetChatInputText(msg)
-            end
+            if isReady() and (not patient or samePatient(patient))
+                and (type(sampIsLocalPlayerSpawned)~='function' or sampIsLocalPlayerSpawned())
+                and (type(sampIsChatInputActive)~='function' or not sampIsChatInputActive())
+                and (type(sampIsDialogActive)~='function' or not sampIsDialogActive())
+                and (type(isPauseMenuActive)~='function' or not isPauseMenuActive())
+                and type(sampSetChatInputEnabled)=='function' and type(sampSetChatInputText)=='function' then
+                local ok=pcall(function() sampSetChatInputEnabled(true); sampSetChatInputText(msg) end)
+                if not ok then rpNote('Не удалось открыть поле чата.') end
+            else rpNote('Вставка отменена. Проверь игрока и закрой чат или диалог.') end
         end
         local connected = isReady()
         Reconnect.tick(clock(),connected)
@@ -17737,6 +18433,10 @@ function main()
         if spawned then UI.pro.daily(clock()) end
         UI.pro.updateTick(clock(),spawned)
         RP.tick(connected,spawned)
+        UI.pro.ads.tick(connected,spawned)
+        if not spawned and wasSpawned then
+            UI.pro.clinic.clear();UI.medOpen[0]=false
+        end
         if not spawned and wasSpawned then statsRequested=not Config.data.autoStats; statsAfter=clock()+2 end
         wasSpawned=spawned
         if connected then
