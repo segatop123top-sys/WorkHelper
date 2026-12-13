@@ -88,6 +88,7 @@ def package(version, exe):
                    'Preview/02-AutoAd.png': Path('docs/ads.png'),
                    'Preview/03-Hospital.png': Path('docs/clinic.png'),
                    'Preview/04-Patient.png': Path('docs/card.png'),
+                   'Preview/05-Quick.png': Path('docs/quick.png'),
                    'VERSION.txt': Path('build/VERSION.txt')}
         (staging/'FILES.txt').write_text(
             ''.join(f'{digest(path)}  {name}\n' for name,path in sorted(members.items()) if name!='VERSION.txt'),encoding='ascii')

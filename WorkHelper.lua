@@ -1,7 +1,7 @@
 script_name('Work Helper by FEP mods')
 script_author('feplab Corporation')
 -- FEP mods | Publisher label: feplab Corporation
-script_version('4.2.0')
+script_version('4.3.0')
 -- Publisher: insert the permanent HTTPS URL of version.json before distributing.
 local UPDATE_MANIFEST_URL = ''
 -- Configure before publication: 512 hex characters from publisher RSA-2048 public modulus.
@@ -12,7 +12,7 @@ local imguiOk, imgui = pcall(require, 'mimgui')
 local ffiOk, ffi = pcall(require, 'ffi')
 if not imguiOk or not ffiOk then
     local why = not imguiOk and ('mimgui: ' .. tostring(imgui)) or ('ffi: ' .. tostring(ffi))
-    print('[WorkHelper] 4.2.0 startup error: ' .. why)
+    print('[WorkHelper] 4.3.0 startup error: ' .. why)
     function main()
         while not isSampAvailable() do wait(100) end
         local function warn()
@@ -530,6 +530,23 @@ function Config.extra(t,d)
     end
 end
 
+-- Windows virtual keys. Modifiers are Ctrl=1, Shift=2, Alt=4.
+function Config.fastName(k)
+    if type(k)~='number' or k~=math.floor(k) then return end
+    if k==0 then return 'Выключено' end
+    if k>=65 and k<=90 or k>=48 and k<=57 then return string.char(k) end
+    if k>=112 and k<=123 then return 'F'..(k-111) end
+    if k>=96 and k<=105 then return 'Num '..(k-96) end
+    return ({[33]='Page Up',[34]='Page Down',[35]='End',[36]='Home',[45]='Insert',[46]='Delete',
+        [106]='Num *',[107]='Num +',[109]='Num -',[111]='Num /'})[k]
+end
+function Config.fastKeys(k,m,stop)
+    if k==0 then return 0,0 end
+    if Config.fastName(k) and k~=stop and type(m)=='number' and m>=0 and m<=7 and math.floor(m)==m
+        and not (k==115 and m>=4) then return k,m end
+    return 77,4
+end
+
 function Config.init(storage)
     local d = storage.load()
     local t = {version = 1, autoReconnect = d.autoReconnect == true, reconnectDelay = math.max(10, math.min(120, number(d.reconnectDelay,120) or 20)), blueTheme = d.blueTheme == true, mini = d.mini ~= false, autoStats = d.autoStats ~= false, captureMarket = d.captureMarket ~= false, activeJob = d.activeJob == 'trucker' and 'trucker' or 'taxi', totals = {}, skills = {}, market = {}, templates = {}}
@@ -537,6 +554,10 @@ function Config.init(storage)
     for _, row in ipairs(STOP_KEYS) do
         if d.rpStopKey == row[1] then t.rpStopKey = row[1]; break end
     end
+    t.fastKey,t.fastMod=Config.fastKeys(d.fastKey,d.fastMod,t.rpStopKey)
+    t.fastShort=d.fastShort==true
+    t.fastHints=d.fastHints==true
+    t.fastWait=d.fastWait~=false
     for _, id in ipairs({'taxi', 'trucker'}) do
         local v = type(d.totals) == 'table' and d.totals[id] or nil
         if type(v) ~= 'table' then v = {} end
@@ -679,6 +700,10 @@ function Config.init(storage)
     Config.dirty = not Storage.blocked and (Storage.recovered==true or Storage.imported==true or Storage.previous~=nil or d.current~=nil or (d.dailyDate~=nil and t.dailyDate~=d.dailyDate))
 end
 function Config.set(key, value)
+    if key=='rpStopKey' and value~=0 and value==Config.data.fastKey then
+        Config.data.fastKey,Config.data.fastMod=Config.fastKeys(nil,nil,value)
+        Config.dirty=true
+    end
     if Config.data[key] ~= value then Config.data[key] = value; Config.dirty = true end
 end
 
@@ -13100,11 +13125,33 @@ local function rpStopHint()
     return Config.data.rpStopKey == 0 and '/whstop' or (rpKeyName() .. ' или /whstop')
 end
 function onWindowMessage(msg,wparam,lparam)
-    if not RP.active or Config.data.rpStopKey == 0 or msg ~= 0x0100 or
-        wparam ~= Config.data.rpStopKey then return end
-    -- Ignore typematic repeats (previous-key-state bit). Don't consume the message.
+    if msg~=0x100 and msg~=0x104 then return end
     if math.floor((tonumber(lparam) or 0) / 0x40000000) % 2 == 1 then return end
-    RP.cancelRun = RP.active
+    if not Config.data then return end
+    if RP.active and Config.data.rpStopKey~=0 and wparam==Config.data.rpStopKey and msg==0x100 then
+        RP.cancelRun=RP.active
+    elseif UI.pro.fast then UI.pro.fast.key(wparam,lparam) end
+end
+function RP.now()
+    -- Count whole milliseconds. GTA timers may wrap, restart, or be absent.
+    local wall=clock()
+    local delta=0
+    if type(getGameTimer)=='function' then
+        local ok,ms=pcall(getGameTimer)
+        if ok and type(ms)=='number' and ms==ms then
+            if RP.lastMs then
+                delta=(ms-RP.lastMs)%4294967296
+                if delta>=2147483648 then delta=0 end
+            end
+            RP.lastMs=ms;RP.wall=wall
+            RP.elapsedMs=(RP.elapsedMs or wall*1000)+delta
+            return RP.elapsedMs/1000
+        end
+    end
+    if not RP.elapsedMs then return wall end
+    RP.elapsedMs=RP.elapsedMs+math.max(0,wall-RP.wall)*1000
+    RP.wall=wall;RP.lastMs=nil
+    return RP.elapsedMs/1000
 end
 local function rpStart(args,patient)
     if RP.active then rpNote('Отыгровка уже идёт. Остановить: ' .. rpStopHint()); return end
@@ -13143,7 +13190,7 @@ local function rpStart(args,patient)
     end
     if #ready == 0 then rpNote('В сцене нет строк.'); return false end
     if UI.pro.ads then UI.pro.ads.stop('AutoAd остановлен перед отыгровкой.') end
-    RP.active = {delay=Config.data.interval,messages = ready, index = 1, at = math.max(clock(),RP.nextAllowed or 0), patient = patient, scene = RP.selection.name}
+    RP.active = {delay=Config.data.interval,messages = ready, index = 1, at = math.max(RP.now(),RP.nextAllowed or 0), patient = patient, scene = RP.selection.name}
     UI.pendingChat,UI.pendingPatient,UI.showMain[0],UI.medOpen[0] = nil,nil,false,false
     RP.help = 'Отыгровка запущена: ' .. RP.active.scene
     rpNote(RP.help .. '. Остановить: ' .. rpStopHint())
@@ -13165,7 +13212,7 @@ function UI.pro.runRPTemplate(row)
     if type(sampIsLocalPlayerSpawned) == 'function' and not sampIsLocalPlayerSpawned() then
         rpNote('Отыгровка доступна после входа персонажем в игру.'); return
     end
-    RP.active = {delay=Config.data.interval,messages={msg}, index=1, at=math.max(clock(),RP.nextAllowed or 0), scene=row.label}
+    RP.active = {delay=Config.data.interval,messages={msg}, index=1, at=math.max(RP.now(),RP.nextAllowed or 0), scene=row.label}
     UI.pendingChat,UI.pendingPatient,UI.showMain[0],UI.medOpen[0] = nil,nil,false,false
     RP.help = 'Отыгровка запущена: ' .. row.label
     rpNote(RP.help)
@@ -13177,20 +13224,21 @@ local function patientNick(id)
     local good,nick = pcall(sampGetPlayerNickname,id)
     if good and type(nick) == 'string' and nick ~= '' then return nick end
 end
-local function samePatient(p) return p and patientNick(p.id) == p.nick end
+local function samePatient(p) return p and not p.left and patientNick(p.id) == p.nick end
 function RP.tick(connected,spawned)
     local run, cancelled = RP.active,RP.cancelRun
     RP.cancelRun = nil
     if not run then return end
     if run == cancelled then rpStop(); return end
     if not connected or not spawned then RP.active = nil; RP.help = 'Отыгровка прервана: персонаж не в игре.'; return end
-    local now = clock()
-    if run.paused or now < run.at then return end
+    local now = RP.now()
     if run.patient and not samePatient(run.patient) then
         RP.active = nil
         rpNote('Пациент вышел или сменился. Отыгровка остановлена.')
         return
     end
+    if run.paused or now < run.at then return end
+    if type(isGameWindowForeground)=='function' and not isGameWindowForeground() then run.waiting='Игра свёрнута';return end
     if type(sampIsChatInputActive) == 'function' and sampIsChatInputActive() then run.waiting='Чат';return end
     if type(sampIsDialogActive) == 'function' and sampIsDialogActive() then run.waiting='Диалог';return end
     if type(isPauseMenuActive)=='function' and isPauseMenuActive() then run.waiting='Меню';return end
@@ -13200,7 +13248,12 @@ function RP.tick(connected,spawned)
     RP.nextAllowed = now + (run.delay or 4)
     run.index = run.index + 1
     run.at = RP.nextAllowed
+    if run.fast and run.stops[run.index-1] then
+        UI.pro.fast.checkpoint(run,run.stops[run.index-1])
+        return
+    end
     if run.index > #run.messages then
+        if run.fast and UI.pro.fast.visible and run.afterDraft then UI.pro.fast.hide() end
         RP.active = nil
         if run.afterDraft and run.patient and samePatient(run.patient) and not UI.pendingChat then
             UI.pendingChat,UI.pendingPatient=run.afterDraft,run.patient
@@ -13256,11 +13309,12 @@ function RP.pause()
     local a=RP.active
     if not a then rpNote('Нет активной сцены.');return end
     if a.paused then
-        a.at=math.max(clock()+a.paused,RP.nextAllowed or 0)
+        if a.fast and a.point and not UI.pro.fast.continueRun(a) then return end
+        a.at=math.max(RP.now()+a.paused,RP.nextAllowed or 0)
         a.paused=nil
         rpNote('Продолжаю с реплики '..a.index..'.')
     else
-        a.paused=math.max(0,math.min(a.at-clock(),a.delay or 4))
+        a.paused=math.max(0,math.min(a.at-RP.now(),a.delay or 4))
         rpNote('Пауза. Продолжить — /whpause, остановить — /whstop.')
     end
 end
@@ -13692,12 +13746,14 @@ do
         if not seen[scene.name] then medScenes[#medScenes+1] = {scene.name, scene.name} end
     end
 end
-local function openMedical(args)
+local function openMedical(args,expected)
     local arg = trim(tostring(args or ''))
+    if arg=='' and UI.pro.fast then UI.pro.fast.command('');return end
     local id = arg:match('^%d+$') and number(arg,1003) or nil
-    if not id then rpNote('Используй /whhm ID. Например: /whhm 42'); return end
+    if not id then rpNote('Используй /whhm ID. Например, /whhm 42.');return end
     local nick = patientNick(id)
     if not nick then rpNote('Игрок с этим ID не найден. Проверь ID в игре.'); return end
+    if type(expected)=='table' and (expected.nick~=nick or expected.id~=id or expected.left) then return end
     MED.player = {id = id,nick = nick}
     MED.checkAt,MED.valid = nil,true
     MED.step,MED.selected,MED.cardStatus,MED.cardTerm = nil,nil,nil,nil
@@ -13705,11 +13761,12 @@ local function openMedical(args)
     if UI.pro.clinic then UI.pro.clinic.onOpen(MED.player) end
     finishMiniPlacement()
     UI.showMain[0],UI.medOpen[0],UI.status = false,true,''
+    return true
 end
 -- Server command layouts checked statically against Arizona Helper 1.9 Free.
 -- This only prepares the existing chat input; nothing here submits a command.
 local MED_ACTION = {
-    ['/heal']='price', ['/healactor']='price', ['/healbad']='id',
+    ['/heal']='price', ['/healactor']='price', ['/healbad']='id', ['/godeath']='id', ['/cure']='id',
     ['/mticket']='price', ['/medcheck']='price', ['/givemedinsurance']='id',
     ['/medcard']='card', ['/recept']=5, ['/antibiotik']=20
 }
@@ -14000,6 +14057,7 @@ local function settings()
     end
     if Shift.lastSignal then muted(Shift.lastSignal) end
     imgui.Separator()
+    if UI.pro.fast then UI.pro.fast.bindPanel(); imgui.Separator() end
     accent('RP-отыгровки')
     imgui.SetNextItemWidth(135)
     if imgui.BeginCombo('Клавиша остановки RP',rpKeyName()) then
@@ -14791,6 +14849,7 @@ do
         ['Торговый центр']={'shop',0x9fe5ca,'Скупка и продажа'},['Объявления']={'studio',0xffb372,'AutoAd и шаблоны'}
     }
     function P.open(page,back)
+        if P.fast then P.fast.visible=false;P.fast.capture=nil;P.fast.pending=nil end
         if page~='Объявления' and P.ads then P.ads.stop('AutoAd остановлен при смене раздела.') end
         if UI.dashboard.page~='Объявления' and UI.dashboard.page~='ДМЦ' then P.lastWork=UI.dashboard.page end
         if RP.active and RP.active.afterDraft and (page~='ДМЦ' or UI.medOpen[0]) then RP.active.afterDraft=nil end
@@ -15303,7 +15362,7 @@ do
     end
     function P.diagnostics()
         heading('Диагностика','Состояние модулей, регистрация команд и точные шаблоны выплат')
-        muted('Версия 4.2.0  /  '..(Storage.userProfile and 'Профиль Windows' or 'Папка игры'))
+        muted('Версия 4.3.0  /  '..(Storage.userProfile and 'Профиль Windows' or 'Папка игры'))
         wrapped(fromGame(tostring(Storage.path)))
         if V.failed then wrapped('Упрощённый режим. '..V.failed) end
         if V.imageFault then wrapped('Резервные значки. '..V.imageFault)
@@ -15894,7 +15953,7 @@ do
         local d,err=P.parseUpdate(raw)
         if not d then u.release=nil;u.latest=nil;write(u.link,'');u.status=err;return end
         u.checked=clock();u.latest=d.version
-        if P.versionCompare(d.version,'4.2.0')>0 then
+        if P.versionCompare(d.version,'4.3.0')>0 then
             u.release=d;write(u.link,d.url);u.status='Вышла новая версия: '..d.version
             if u.notified~=d.version then
                 u.notified=d.version
@@ -15903,7 +15962,7 @@ do
             end
         else
             u.release=nil;write(u.link,'')
-            u.status=P.versionCompare(d.version,'4.2.0')==0 and 'Установлена актуальная версия.' or 'Установленная версия новее опубликованной.'
+            u.status=P.versionCompare(d.version,'4.3.0')==0 and 'Установлена актуальная версия.' or 'Установленная версия новее опубликованной.'
         end
     end
     function P.updateStart()
@@ -15950,12 +16009,12 @@ do
         local u=P.update
         heading('Обновления','FEP mods')
         if #RELEASE_RSA_MODULUS~=512 then
-            accent('Установлена версия 4.2.0')
+            accent('Установлена версия 4.3.0')
             wrapped('Закрой игру и запусти установщик новой версии. Он проверит папку, сохранит копию прежнего скрипта и перенесёт настройки.')
             muted('Автоматическая проверка выключена. Ключ издателя для этой сборки не задан.')
             return
         end
-        accent('Установлено: 4.2.0')
+        accent('Установлено: 4.3.0')
         muted('Издатель: feplab Corporation')
         wrapped(#RELEASE_RSA_MODULUS==512 and 'Обновления: проверка RSA / SHA-256.' or 'Ключ издателя не настроен. Сетевые обновления отключены.')
         muted('Опубликовано: '..(u.latest or '—'))
@@ -16290,7 +16349,7 @@ do
         P.clinic=H
         H.services={
             {'Лечение','/heal','Помощь пациенту','heal'},
-            {'Охранник','/healactor','Помощь сопровождающему','healactor'},
+            {'Охранник','/healactor','Приём сопровождающего','healactor'},
             {'Медкарта','/medcard','Медкарта','med'},
             {'Страховка','/givemedinsurance','Медицинская страховка'},
             {'Военкомат','/mticket','Справка для военкомата','mticket'},
@@ -16381,6 +16440,7 @@ do
             H.previous=nil;H.replaced=nil;H.fill();return true
         end
         function H.clear()
+            if P.fast then P.fast.clear() end
             H.waiting={};H.near=nil;H.finished=0;H.review=nil;H.import=nil;MED.player=nil;MED.selected=nil
             write(P.patientId,'');write(MED.price,'');write(MED.qty,'1')
         end
@@ -16425,7 +16485,7 @@ do
         end
         function H.accept(p)
             if not samePatient(p) then UI.status='ID изменился или игрок вышел. Удали запись из очереди.';return end
-            openMedical(tostring(p.id))
+            openMedical(tostring(p.id),p)
         end
         function H.onOpen(p)
             if RP.active and RP.active.patient then rpStop() end
@@ -16439,11 +16499,12 @@ do
         function H.command(args)
             if trim(tostring(args or ''))~='' then openMedical(args) else P.open('ДМЦ') end
         end
-        function H.endVisit()
+        function H.endVisit(stay,switching)
             if RP.active and RP.active.patient then rpStop() end
-            if MED.player and samePatient(MED.player) then H.finished=H.finished+1 end
+            if not switching and MED.player and samePatient(MED.player) then H.finished=H.finished+1 end
             MED.player=nil;MED.selected=nil;H.review=nil
-            P.open('ДМЦ')
+            UI.pendingChat,UI.pendingPatient=nil,nil
+            if not stay then P.open('ДМЦ') end
         end
         function H.beginRP(draft)
             if RP.active or not samePatient(MED.player) then UI.status='Проверь игрока или дождись окончания RP.';return end
@@ -16454,6 +16515,35 @@ do
             if draft then msg,why=MED.build(s[2]);if not msg then UI.status=why;return end end
             choosePack(2);RP.selection=scene
             if rpStart('',MED.player) then RP.active.afterDraft=msg;H.review=nil end
+        end
+        function H.fields(s)
+            local kind=MED_ACTION[s[2]]
+            if H.service==1 or H.service==2 then
+                buttons({'San Andreas','Vice City'},function(i) Config.set('whCity',i==1 and 'SA' or 'VC');H.fill() end,Config.data.whCity=='SA' and 1 or 2,134,'city')
+            end
+            if kind=='card' then
+                local prev=MED.cardTerm
+                buttons(MED.terms,function(i) MED.cardTerm=i-1 end,MED.cardTerm and MED.cardTerm+1,85,'term')
+                if MED.cardTerm~=prev then H.fill() end
+                imgui.SetNextItemWidth(-1)
+                if imgui.BeginCombo('##cardMark',MED.cardStatus and MED.statuses[MED.cardStatus+1] or 'Выбери игровую отметку') then
+                    if P.fast and P.fast.visible then P.fast.combo=true end
+                    for i,title in ipairs(MED.statuses) do if imgui.Selectable(title,MED.cardStatus==i-1) then MED.cardStatus=i-1 end end
+                    imgui.EndCombo()
+                end
+            end
+            if kind=='card' or kind=='price' then
+                if entry('medprice','Цена',MED.price,math.min(165*Config.data.uiScale,imgui.GetContentRegionAvail().x*.47)) then H.review=nil end
+                UI.next(305)
+                if button('Из прайса##med') then H.fill() end
+                local n=money(value(MED.price))
+                if n then UI.next(485);muted('Сумма   '..formatMoney(n)) end
+            elseif type(kind)=='number' then
+                entry('medqty','Шт.',MED.qty,80)
+                UI.next(285);muted('Количество от 1 до '..kind)
+                local unit,qty=H.tariff(H.key()),number(value(MED.qty),kind)
+                if unit and qty and qty>0 then UI.next(510);muted('Сумма   '..formatMoney(unit*qty)) end
+            end
         end
         function H.panel()
             local p=MED.player
@@ -16472,6 +16562,10 @@ do
                 end
             end,H.tab,102,'clinic')
             if not UI.medOpen[0] then return end
+            if RP.active and RP.active.fast then
+                if button('Вернуться к быстрой отыгровке##fastbusy',-1) then P.fast.command('') end
+                return
+            end
             if H.tab==2 then medicalUI();return end
             if RP.active then RP.panel() end
             local ncol=UI.room()>=420 and 3 or UI.room()>=270 and 2 or 1
@@ -16481,32 +16575,7 @@ do
                 if UI.choice(name..'##svc'..i,H.service==i,width,31*Config.data.uiScale) then H.choose(i) end
             end
             local s=H.services[H.service]
-            local kind=MED_ACTION[s[2]]
-            if H.service==1 or H.service==2 then
-                buttons({'San Andreas','Vice City'},function(i) Config.set('whCity',i==1 and 'SA' or 'VC');H.fill() end,Config.data.whCity=='SA' and 1 or 2,134,'city')
-            end
-            if kind=='card' then
-                local prev=MED.cardTerm
-                buttons(MED.terms,function(i) MED.cardTerm=i-1 end,MED.cardTerm and MED.cardTerm+1,85,'term')
-                if MED.cardTerm~=prev then H.fill() end
-                imgui.SetNextItemWidth(-1)
-                if imgui.BeginCombo('##cardMark',MED.cardStatus and MED.statuses[MED.cardStatus+1] or 'Выбери игровую отметку') then
-                    for i,title in ipairs(MED.statuses) do if imgui.Selectable(title,MED.cardStatus==i-1) then MED.cardStatus=i-1 end end
-                    imgui.EndCombo()
-                end
-            end
-            if kind=='card' or kind=='price' then
-                if entry('medprice','Цена',MED.price,math.min(165*Config.data.uiScale,imgui.GetContentRegionAvail().x*.47)) then H.review=nil end
-                UI.next(305)
-                if button('Из прайса##med') then H.fill() end
-                local n=money(value(MED.price))
-                if n then UI.next(485);muted('Сумма   '..formatMoney(n)) end
-            elseif type(kind)=='number' then
-                entry('medqty','Шт.',MED.qty,80)
-                UI.next(285);muted('Количество от 1 до '..kind)
-                local unit,qty=H.tariff(H.key()),number(value(MED.qty),kind)
-                if unit and qty and qty>0 then UI.next(510);muted('Сумма   '..formatMoney(unit*qty)) end
-            end
+            H.fields(s)
             local msg,why=MED.build(s[2])
             if msg then accent(msg..'     ·     Enter вручную') else muted(why) end
             if not RP.active then
@@ -16537,6 +16606,7 @@ do
                     UI.medOpen[0]=true;UI.showMain[0]=false;UI.status=''
                 end
             end
+            if button('Быстрый приём    /whfast    ·    '..P.fast.label()..'##openFast',-1) then P.fast.command('');return end
             entry('whPatient','Игровой ID пациента',P.patientId)
             buttons({'Открыть по ID','Добавить в очередь'},function(i)
                 if i==1 then openMedical(value(P.patientId))
@@ -16586,6 +16656,717 @@ do
             elseif H.previous then
                 if button('Отменить перенос цен##rates',-1) then local ok,err=H.undoRates();UI.status=err or 'Прежний прайс восстановлен.' end
             end
+        end
+        do
+        local Q={id=buffer(12),group=1,visible=false}
+        P.fast=Q
+        Q.names={'Лечение','Охранник','Медкарта','Страховка','Военкомат','Пилот','Рецепты','Антибиотики','Зависимость',
+                 'Приветствие','В кабинет','Медосмотр','Реанимация','На вызов','Выписка'}
+        Q.keys={'hl','hla','med','medin','mt','pilot','recept','ant','hlb','zd','go','osm','cure','gd','done'}
+        Q.extra={[10]={nil,'Приём пациента'},[11]={nil,'Вызвать в кабинет'},[12]={nil,'RP-осмотр'},
+                 [13]={'/cure'},[14]={'/godeath','Вызов на место'},[15]={nil,'Выписка'}}
+        -- Patient dialogue adapted from the supplied Hospital Helper 4.3 (MTG MODS).
+        -- Only text is embedded. The runner constructs its own service drafts.
+        Q.lines={
+            hl={
+                "/me достаёт из своего мед.кейса нужное лекарство и передаёт его человеку напротив",
+                "/todo Принимайте это лекарство, оно вам поможет*улыбаясь",
+                "{service}",
+                "/n {nick}, примите предложение в /offer, чтобы вылечиться!",
+            },
+            hla={
+                "/me достаёт из своего мед.кейса лекарство и передаёт его человеку напротив",
+                "/todo Давайте своему охраннику это лекарство, оно ему поможет*улыбаясь",
+                "{service}",
+                "/n {nick}, примите предложение в /offer, чтобы вылечить охранника!",
+            },
+            med={
+                "Оформление мед. карты платное и зависит от её срока действия!",
+                "Мед. карта на 7 дней - ${price_med7}, на 14 дней - ${price_med14}.",
+                "Мед. карта на 30 дней - ${price_med30}, на 60 дней - ${price_med60}.",
+                "Скажите, вам на какой срок оформить мед. карту?",
+                "{show_medcard_menu}",
+                "Хорошо, тогда приступим к оформлению.",
+                "/me достаёт из своего мед.кейса пустую мед.карту, ручку и печать {fraction_tag}",
+                "/me открывает пустую мед.карту и начинает её заполнять, затем ставит печать {fraction_tag}",
+                "/me полностью заполнив мед.карту убирает ручку и печать обратно в свой мед.кейс",
+                "/todo Вот ваша мед.карта, берите*протягивая заполненную мед.карту человеку напротив себя",
+                "{service}",
+                "/n {nick}, примите предложение в /offer для получения медкарты",
+            },
+            medin={
+                "Для оформления мед.страховки Вам необходимо оплатить определённую сумму.",
+                "Стоимость зависит от срока действия будущей мед.страховки.",
+                "Сверим срок и итоговую стоимость перед оформлением.",
+                "Итак, скажите, на какой срок Вам оформить мед.страховку?",
+                "{pause}",
+                "/me достаёт из своего мед.кейса пустой бланк мед.страховки, ручку и печать {fraction_tag}",
+                "/me открывает бланк мед.страховки и начинает его заполнять, затем ставит печать {fraction_tag}",
+                "/me полностью заполнив бланк мед.страховки убирает ручку и печать обратно в свой мед.кейс",
+                "{service}",
+                "/todo Вот ваша мед.страховка, берите*протягивая бланк с мед.страховкой человеку напротив себя",
+                "/n {nick}, примите предложение в /offer для получения",
+            },
+            mt={
+                "Хорошо, сейчас я проведу вам медосмотр для получения военного билета.",
+                "По результатам осмотра уточним решение комиссии.",
+                "{service}",
+                "/n {nick}, примите предложение в /offer для начала мед.осмотра!",
+            },
+            pilot={
+                "Хорошо, сейчас я проведу вам мед.осмотр для пилотов.",
+                "{service}",
+                "/n {nick}, примите предложение в /offer для продолжения мед.осмотра!",
+                "/n Пока вы не примете предложение, мы не сможем начать!",
+                "{pause}",
+                "Итак...",
+                "/me достаёт из мед.кейса стерильные перчатки и надевает их на руки",
+                "/do Перчатки на руках.",
+                "/todo Начнём мед.осмотр*улыбаясь.",
+                "Сейчас я проверю ваше горло, откройте рот и высуните язык.",
+                "/me достаёт из мед.кейса фонарик и включив его осматривает горло человека напротив",
+                "Хорошо, можете закрывать рот, сейчас я проверю ваши глаза.",
+                "/me проверяет реакцию человека на свет, посветив фонарик в глаза",
+                "/do Зрачки глаз обследуемого человека сузились.",
+                "/todo Отлично*выключая фонарик и убирая его в мед.кейс",
+                "Такс, сейчас я проверю ваше сердцебиение, поэтому приподнимите верхнюю одежду!",
+                "/me достаёт из мед.кейса стетоскоп и приложив его к груди человека проверяет сердцебиение",
+                "/do Сердцебиение в районе 65 ударов в минуту.",
+                "/todo С сердцебиением у вас все в порядке*убирая стетоскоп обратно в мед.кейс",
+                "/me снимает со своих рук использованные перчатки и выбрасывает их",
+                "Ну что же я могу вам сказать, со здоровьем у вас все в порядке, вы свободны!",
+            },
+            recept={
+                "Стоимость одного рецепта составляет ${price_recept}",
+                "Скажите сколько Вам требуется рецептов, после чего мы продолжим.",
+                "/n Внимание! В течение часа выдаётся максимум 5 рецептов!",
+                "{show_recept_menu}",
+                "Хорошо, сейчас я выдам вам рецепты.",
+                "/me достаёт из своего мед.кейса бланк для оформления рецептов и начинает его заполнять",
+                "/me ставит на бланк рецепта печать {fraction_tag}",
+                "/do Бланк успешно заполнен.",
+                "/todo Вот, держите!*передавая бланк рецепта человеку напротив",
+                "{service}",
+            },
+            ant={
+                "Стоимость одного антибиотика составляет ${price_ant}",
+                "Скажите сколько Вам требуется антибиотиков, после чего мы продолжим.",
+                "/n Внимание! Вы можете купить от 1 до 20 антибиотиков за один раз!",
+                "{show_ant_menu}",
+                "Хорошо, сейчас я выдам вам антибиотики.",
+                "/me открывает свой мед.кейс и достаёт из него пачку антибиотиков, после чего закрывает мед.кейс",
+                "/do Антибиотики находятся в руках.",
+                "/todo Вот держите, употребляйте их строго по рецепту!*передавая антибиотики человеку напротив",
+                "{service}",
+            },
+            hlb={
+                "/me достаёт из своего мед.кейса таблетки от наркозависимости и передаёт их пациенту напротив",
+                "/todo Принимайте эти таблетки, и в скором времени Вы излечитесь от наркозависимости*улыбаясь",
+                "{service}",
+                "/n {nick}, примите предложение в /offer, чтобы вылечиться!",
+            },
+            zd={
+                "Здравствуйте, {patient}",
+                "{intro}",
+                "Чем я могу Вам помочь?",
+            },
+            go={
+                "Хорошо, {patient}, следуйте за мной.",
+            },
+            osm={
+                "Хорошо, сейчас я проведу вам мед.осмотр.",
+                "Дайте мне вашу мед.карту для проверки.",
+                "/n {nick}, введите /showmc {my_id} чтобы показать мне мед.карту.",
+                "{pause}",
+                "/me достаёт из мед.кейса стерильные перчатки и надевает их на руки",
+                "/do Перчатки на руках.",
+                "/todo Начнём мед.осмотр*улыбаясь.",
+                "Сейчас я проверю ваше горло, откройте рот и высуните язык.",
+                "/n Используйте /me открыл(-а) рот чтоб мы продолжили",
+                "{pause}",
+                "/me достаёт из мед.кейса фонарик и включив его осматривает горло человека напротив",
+                "Хорошо, можете закрывать рот, сейчас я проверю ваши глаза.",
+                "/me проверяет реакцию человека на свет, посветив фонарик в глаза",
+                "/do Зрачки глаз обследуемого человека сузились.",
+                "/todo Отлично*выключая фонарик и убирая его в мед.кейс",
+                "Такс, сейчас я проверю ваше сердцебиение, поэтому приподнимите верхнюю одежду!",
+                "/n {nick}, введите /showtatu чтобы снять одежду по РП",
+                "{pause}",
+                "/me достаёт из мед.кейса стетоскоп и приложив его к груди человека проверяет сердцебиение",
+                "/do Сердцебиение в районе 65 ударов в минуту.",
+                "/todo С сердцебиением у вас все в порядке*убирая стетоскоп обратно в мед.кейс",
+                "/me снимает со своих рук использованные перчатки и выбрасывает их",
+                "Ну что же я могу вам сказать...",
+                "Со здоровьем у вас все в порядке, вы свободны!",
+            },
+            cure={
+                "/me наклоняется над человеком и прощупывает его пульс на сонной артерии",
+                "{service}",
+                "/do Пульс отсутствует.",
+                "/me начинает делать человеку непрямой массаж сердца, время от времени проверяя пульс",
+                "/do Спустя несколько минут сердце человека начало биться.",
+                "/do Человек пришел в сознание.",
+                "/todo Отлично*улыбаясь",
+            },
+            gd={
+                "/me достаёт из кармана свой телефон и заходит в базу данных {fraction_tag}",
+                "/me просматривает информацию и включает навигатор к выбранному месту экстренного вызова",
+                "{service}",
+            },
+        }
+
+        function Q.label()
+            local k,m=Config.data.fastKey,Config.data.fastMod
+            if k==0 then return 'Без клавиши' end
+            return (m%2==1 and 'Ctrl + ' or '')..(math.floor(m/2)%2==1 and 'Shift + ' or '')..
+                (m>=4 and 'Alt + ' or '')..Config.fastName(k)
+        end
+        local function busy()
+            return (type(sampIsChatInputActive)=='function' and sampIsChatInputActive())
+                or (type(sampIsDialogActive)=='function' and sampIsDialogActive())
+                or (type(isPauseMenuActive)=='function' and isPauseMenuActive())
+                or (type(isGameWindowForeground)=='function' and not isGameWindowForeground())
+        end
+        function Q.bind(k,m)
+            local a,b=Config.fastKeys(k,m,Config.data.rpStopKey)
+            if a~=k or b~=m then
+                Q.notice=k==Config.data.rpStopKey and 'Эта клавиша останавливает RP. Выбери другую.' or 'Выбери букву, цифру или функцию F1–F12.'
+                return false
+            end
+            Config.set('fastKey',a); Config.set('fastMod',b)
+            Q.capture=nil;Q.notice=nil;Q.pending=nil;return true
+        end
+        local function down(v)
+            return type(isKeyDown)=='function' and isKeyDown(v)
+        end
+        function Q.key(k,bits)
+            local active=Q.visible and UI.medOpen[0]
+            local capture=Q.capture and (active and Q.prefs or UI.showMain[0] and UI.dashboard.page=='Настройки')
+            if not (capture or k==27 and active or k==Config.data.fastKey and k~=0) then return end
+            if not isSampAvailable() or busy() or UI.pendingChat then return end
+            if k==27 then
+                if capture then Q.capture=nil;Q.notice=nil
+                elseif active and not Q.combo then Q.pending='close' end
+                return
+            end
+            if k==16 or k==17 or k==18 or (k>=160 and k<=165) then return end
+            local alt=math.floor((tonumber(bits) or 0)/0x20000000)%2==1 or down(18)
+            local m=(down(17) and 1 or 0)+(down(16) and 2 or 0)+(alt and 4 or 0)
+            if capture then Q.bind(k,m);return end
+            if m~=Config.data.fastMod or UI.placingMini then return end
+            -- Do not turn a bound letter or digit into a hotkey while editing a field.
+            if (UI.showMain[0] or UI.medOpen[0]) and m<4 and m%2==0 then
+                if active and (Q.edit or Q.service) and k>=48 and k<=105 then return end
+                if Q.typing then return end
+            end
+            Q.pending=active and 'close' or 'open'
+        end
+        function Q.clear()
+            Q.visible=false;Q.pending=nil;Q.capture=nil;Q.notice=nil;Q.prefs=nil;Q.combo=nil
+            Q.service=nil;Q.group=1;Q.edit=nil;Q.focus=nil;Q.error=nil;Q.peek=nil;Q.confirmed=nil
+            write(Q.id,'')
+        end
+        function Q.hide()
+            Q.visible=false;UI.medOpen[0]=false;Q.capture=nil;Q.pending=nil;Q.prefs=nil;Q.combo=nil
+        end
+        local function resolve(raw)
+            raw=trim(tostring(raw or ''))
+            if raw=='' then return nil,'Введи ID пациента.' end
+            if #raw>4 or not raw:match('^%d+$') then return nil,'Нужен числовой ID от 0 до 1003.' end
+            local id=number(raw,1003)
+            if not id then return nil,'ID должен быть от 0 до 1003.' end
+            local nick=patientNick(id)
+            if not nick then return nil,'Игрок с этим ID не в сети.' end
+            return {id=id,nick=nick}
+        end
+        function Q.select(raw)
+            if RP.active then return false end
+            local p,why=resolve(raw)
+            if not p then Q.error=why;return false end
+            if Q.confirmed and Q.confirmed.id==p.id and Q.confirmed.nick~=p.nick then
+                Q.confirmed=p;Q.error='Ник изменился. Проверь нового игрока.';return false
+            end
+            if not openMedical(tostring(p.id),p) then
+                Q.error='Список игроков изменился. Проверь ID ещё раз.';return false
+            end
+            Q.edit=false;Q.visible=true;Q.error=nil;Q.group=1;Q.service=nil;Q.peek=nil;Q.confirmed=nil
+            write(Q.id,'')
+            return true
+        end
+        function Q.fresh()
+            if RP.active then return end
+            H.endVisit(true,true);H.choose(1)
+            Q.clear();Q.visible=true;Q.edit=true;Q.focus=true;UI.medOpen[0]=true;UI.showMain[0]=false
+        end
+        function Q.command(arg)
+            local raw=trim(tostring(arg or ''))
+            if RP.active and (not RP.active.fast or raw~='' and tonumber(raw)~=RP.active.patient.id) then
+                rpNote('Сначала заверши отыгровку. Остановка — '..rpStopHint()..'.');return
+            end
+            if UI.pendingChat then rpNote('Проверь подготовленную команду в чате.');return end
+            if UI.placingMini then finishMiniPlacement() end
+            if not RP.active then P.open('ДМЦ') end
+            Q.capture=nil;Q.pending=nil;Q.prefs=nil;Q.notice=nil;Q.error=nil;Q.combo=nil
+            UI.showMain[0]=false;UI.medOpen[0]=true;Q.visible=true
+            if RP.active then Q.edit=false;return end
+            if raw~='' then
+                Q.edit=true;Q.confirmed=nil;Q.service=nil
+                if Q.select(raw) then return end
+                write(Q.id,raw:match('^%d+$') and #raw<=4 and raw or '')
+                Q.focus=true;return
+            end
+            if not MED.player or Q.edit then
+                Q.edit=true;Q.focus=true;Q.service=nil
+            else
+                Q.edit=false;Q.service=nil;Q.peek=nil
+            end
+        end
+        function Q.tick(spawned)
+            local what=Q.pending;Q.pending=nil
+            if not UI.medOpen[0] then Q.visible=false end
+            if Q.capture and (not spawned or clock()>=Q.capture or not (Q.visible and Q.prefs or UI.showMain[0] and UI.dashboard.page=='Настройки')) then
+                Q.capture=nil;Q.notice=nil
+            end
+            if not spawned or not what or busy() or UI.pendingChat then return end
+            if what=='close' then Q.hide() else Q.command('') end
+        end
+        function Q.choose(i)
+            if RP.active or not Q.keys[i] or not samePatient(MED.player) then return false end
+            Q.service=i;Q.error=nil;Q.peek=nil;Q.combo=nil
+            H.choose(i<=9 and i or 1)
+            return true
+        end
+        local function ownID()
+            if PLAYER_PED and type(sampGetPlayerIdByCharHandle)=='function' then
+                local ok,yes,id=pcall(sampGetPlayerIdByCharHandle,PLAYER_PED)
+                if ok and yes and type(id)=='number' and id>=0 and id<=1003 then return id end
+            end
+        end
+        local function cleanField(s,limit)
+            local v=trim(tostring(s or '')):gsub('[%c{}/&]','')
+            if #toGame(v)>limit then return '' end
+            return v
+        end
+        local function params(p)
+            local me=rpValues()
+            local player=ownID()
+            local name=cleanField(me.name,36)
+            if name=='' and player then name=cleanField(fromGame(patientNick(player) or ''),36):gsub('_',' ') end
+            local rank=cleanField(me.rank,32)
+            local tag=cleanField(me.tag,14)
+            if tag=='' then tag='ДМЦ' end
+            if rank=='' then rank='сотрудник' end
+            local nick=cleanField(fromGame(p.nick),30)
+            local map={patient=nick:gsub('_',' '),nick=nick,my_id=player and tostring(player),fraction_tag=tag,
+                intro='Я '..(name~='' and name..', ' or '')..rank..' '..tag..'.'}
+            for _,key in ipairs({'med7','med14','med30','med60','ant','recept'}) do
+                local rate=H.tariff(key)
+                if Q.service==3 and H.key()==key then rate=money(value(MED.price)) or rate end
+                if rate and rate>=0 and rate<=999999999 then map['price_'..key]=string.format('%.0f',rate) end
+            end
+            return map
+        end
+        local function expand(raw,map)
+            if raw:find('{my_id}',1,true) and not map.my_id then raw='/n {nick}, покажите медкарту через /showmc, указав мой ID.' end
+            local missing
+            local line=raw:gsub('{([%w_]+)}',function(k)
+                if not map[k] or map[k]=='' then missing=k;return '' end
+                return map[k]
+            end)
+            if missing and missing:find('^price_') then
+                return 'Стоимость уточним по действующему прайсу ДМЦ.'
+            end
+            if missing or line:find('[{}]') then return nil,'Проверь имя и параметры персонажа.' end
+            return line
+        end
+        local function short(i,s)
+            if i==10 then return {'Здравствуйте, {patient}!', '{intro}', 'Чем я могу вам помочь?'} end
+            if i==11 then return {'{patient}, пройдёмте со мной в кабинет.'} end
+            if i==13 then return {'/me раскрывает медкейс и приступает к оказанию помощи','/do Бригада рядом с пациентом.','{service}'} end
+            if i==14 then return {'/me сверяет данные вызова и отмечает адрес на карте','{service}'} end
+            local scene=medSceneByName(s[3])
+            if not scene then return nil end
+            local seq={}
+            for n,v in ipairs(scene.lines) do seq[n]=v end
+            if s[2] then seq[#seq+1]='{service}' end
+            return seq
+        end
+        function Q.plan(draft)
+            local i,p=Q.service,MED.player
+            if not i or not samePatient(p) then return nil,'Пациент вышел или сменился.' end
+            local s=H.services[i] or {Q.names[i],Q.extra[i][1],Q.extra[i][2]}
+            local map=params(p)
+            local full=not Config.data.fastShort and Q.lines[Q.keys[i]]
+            local source=full or short(i,s)
+            if not source then return nil,'Не найдена отыгровка.' end
+            local msg,why
+            if draft and s[2] then msg,why=MED.build(s[2]) end
+            local a={messages={},stops={},preview={},fast=true,patient=p,scene=Q.names[i],service=i,
+                verb=draft and s[2],delay=Config.data.interval,full=not not full}
+            local function checkpoint(info,edit,verb)
+                local n=#a.messages
+                local step=a.stops[n] or {}
+                step.info=info;step.edit=edit or step.edit;step.verb=verb or step.verb
+                a.stops[n]=step
+                a.preview[#a.preview+1]={note=info}
+            end
+            for _,raw in ipairs(source) do
+                if raw=='{service}' then
+                    if a.verb then
+                        a.draftAt=#a.messages
+                        a.preview[#a.preview+1]={draft=msg or why}
+                    end
+                elseif raw=='{pause}' then
+                    if Config.data.fastWait then checkpoint('Дождись ответа пациента.') end
+                elseif raw:match('^{show_%w+_menu}$') then
+                    if Config.data.fastWait or a.verb and not msg then
+                        checkpoint(i==3 and 'Уточни срок и отметку в медкарте.' or 'Уточни количество у пациента.',not not a.verb)
+                    end
+                else
+                    local hint=raw:sub(1,3)=='/n '
+                    if not hint or Config.data.fastHints then
+                        local line,err=expand(raw,map)
+                        if not line then return nil,err end
+                        -- OOC hints only come from the built-in list and are explicitly opt-in.
+                        local ok,problem=RP.safe(hint and line:sub(4) or line)
+                        if not ok or #toGame(line)>128 then return nil,problem or 'Реплика длиннее 128 символов.' end
+                        a.messages[#a.messages+1]=toGame(line)
+                        a.preview[#a.preview+1]={line=line}
+                    end
+                end
+            end
+            if #a.messages==0 then return nil,'В сцене нет реплик.' end
+            if a.verb then
+                if not a.draftAt or a.draftAt==0 then return nil,'Проверь сценарий.' end
+                local later=false
+                for n,step in pairs(a.stops) do
+                    if step.edit and n<a.draftAt then later=true end
+                end
+                if not msg and not later then return nil,why end
+                if a.draftAt==#a.messages then a.afterDraft=msg
+                else
+                    local step=a.stops[a.draftAt] or {}
+                    step.verb=a.verb;step.info='Подтверди команду в чате. Затем продолжи RP.'
+                    a.stops[a.draftAt]=step
+                end
+                a.initialDraft=msg
+            end
+            a.stops[#a.messages]=nil
+            return a
+        end
+        function Q.start(draft)
+            if RP.active or UI.pendingChat then Q.error='Уже есть активная сцена или команда.';return false end
+            local a,err=Q.plan(draft)
+            if not a then Q.error=err;return false end
+            P.ads.stop('AutoAd остановлен перед отыгровкой.')
+            a.index=1;a.at=math.max(RP.now(),RP.nextAllowed or 0)
+            RP.active=a;Q.error=nil;Q.peek=nil;Q.hide()
+            RP.help='Начинаю «'..a.scene..'» для '..fromGame(a.patient.nick)..' ['..a.patient.id..'].'
+            rpNote(RP.help..' Остановка — '..rpStopHint())
+            return true
+        end
+        function Q.checkpoint(a,step)
+            a.paused=0;a.point=step
+            if step.verb and a.initialDraft and not UI.pendingChat and samePatient(a.patient) then
+                UI.pendingChat,UI.pendingPatient=a.initialDraft,a.patient
+                Q.hide()
+            end
+            rpNote(step.info..'   '..(Config.data.fastKey==0 and '/whfast' or Q.label())..'  /  /whpause')
+        end
+        function Q.continueRun(a)
+            if not samePatient(a.patient) or MED.player~=a.patient or a.service~=Q.service then rpStop();return false end
+            if a.point.edit and a.verb then
+                local cmd,why=MED.build(a.verb)
+                if not cmd then Q.command('');Q.error=why;rpNote(why);return false end
+                a.initialDraft=cmd
+                if a.draftAt==#a.messages then a.afterDraft=cmd end
+            end
+            if UI.pendingChat then rpNote('Сначала проверь команду в чате.');return false end
+            a.point=nil;Q.error=nil;Q.hide()
+            return true
+        end
+        function Q.bindPanel()
+            accent('Быстрый приём    ·    /whfast')
+            if Q.capture then
+                wrapped('Нажми клавишу или сочетание. Esc отменяет запись.')
+                if button('Отменить запись##qbind',-1) then Q.capture=nil;Q.notice=nil end
+            else
+                if button('Назначить    ·    '..Q.label()..'##qbind',-1) then Q.capture=clock()+15;Q.notice=nil end
+                buttons({'Вернуть Alt + M','Выключить'},function(i)
+                    if i==1 then Q.bind(77,4) else Q.bind(0,0) end
+                end,nil,150,'qdefault')
+            end
+            if Q.notice then wrapped(Q.notice) end
+            muted('Можно добавить Ctrl, Shift или Alt. Клавиша остановки RP зарезервирована.')
+            check('Ждать ответа на вопросы в RP','fastWait')
+            check('Подсказки /n в длинных сценах','fastHints')
+        end
+        local function top(p,ok)
+            local title,info,shade
+            if p then
+                title=fromGame(p.nick)
+                info=not ok and 'Игрок вышел или сменился' or Q.edit and 'Проверь ник и нажми Enter'
+                    or 'На приёме    '..duration(math.max(0,clock()-(H.since or clock())))
+                shade=ok and mint or rose
+            elseif Q.prefs then title='Настройки приёма';info=Q.label();shade=peach
+            else title='Начать приём';info='Введи игровой ID пациента';shade=peach end
+            V.tile(nil,-1,62,function(c)
+                rect(c,0,0,c.w,62,V.mix(c.card,shade,.065),11)
+                local left=15
+                if c.w>=330 and V.object(c,1,7,3,56) then left=70 end
+                local badge=p and ('ID '..p.id) or '/whfast'
+                local pad=c.w>282 and 90 or 72
+                rect(c,c.w-pad,16,pad-11,30,V.mix(c.card,shade,.15),9)
+                text(c,c.w-pad+9,23,14,shade,badge,pad-19,true)
+                text(c,left,9,18,ink,title,c.w-left-pad-5,true)
+                dot(c,left+4,42,3,shade)
+                text(c,left+14,34,14,shade,info,c.w-left-pad-18)
+            end,(p and 'ID '..p.id..'   ·   ' or '')..title..'   /   '..info)
+        end
+        local function errorText()
+            if Q.error then
+                imgui.PushStyleColor(imgui.Col.Text,tone(1,.62,.56))
+                wrapped(Q.error)
+                imgui.PopStyleColor(1)
+            end
+        end
+        local function goPrefs()
+            Q.prefs=true;Q.notice=nil;Q.capture=nil
+        end
+        local function idForm()
+            local w=imgui.GetContentRegionAvail().x
+            local bw=math.floor(math.min(w*.45,145*Config.data.uiScale))
+            if Q.focus and imgui.SetKeyboardFocusHere then imgui.SetKeyboardFocusHere(0);Q.focus=nil end
+            imgui.SetNextItemWidth(w-bw-10)
+            local flags=imgui.InputTextFlags or {}
+            local enter=tonumber(flags.EnterReturnsTrue) or 32
+            local options=enter+(tonumber(flags.AutoSelectAll) or 16)+(tonumber(flags.CharsDecimal) or 1)
+            local previous=value(Q.id)
+            local submit
+            if imgui.InputTextWithHint then submit=imgui.InputTextWithHint('##qID','ID игрока',Q.id.data,Q.id.size,options)
+            else submit=imgui.InputText('##qID',Q.id.data,Q.id.size,options) end
+            local raw=value(Q.id)
+            if previous~=raw then Q.error=nil end
+            imgui.SameLine()
+            local click=UI.choice('Открыть##qgo',true,bw,30*Config.data.uiScale)
+            if click or submit then
+                if Q.select(raw) then return end
+                Q.focus=true
+            end
+            local p,why=resolve(raw)
+            if Q.confirmed and p and p.id==Q.confirmed.id and Q.confirmed.nick~=p.nick then
+                Q.error='Ник изменился. Проверь нового игрока.'
+            end
+            Q.confirmed=p
+            if Q.error then errorText()
+            elseif raw~='' and not p then muted(why)
+            elseif p then muted('Enter откроет список услуг.')
+            else muted('Можно сразу указать ID в команде /whfast 42.') end
+            if MED.player and samePatient(MED.player) then
+                if button('Вернуться к '..fromGame(MED.player.nick)..'##qprev',-1) then Q.edit=false;Q.error=nil;Q.service=nil end
+            end
+            buttons({'Приёмная','Настройки'},function(i)
+                if i==1 then P.open('ДМЦ') else goPrefs() end
+            end,nil,120,'qentry')
+        end
+        local tileIcons={'med','shield','card','notes','star','plane','studio','pill','heart','rp','arrow','price','pulse','target','book'}
+        local taglines={'Пациент','Спутник','7–60 дней','Полис','Справка','Осмотр','1–5 шт.','1–20 шт.','Приём',
+                         'Знакомство','Приглашение','Полный','Помощь','Маршрут','Завершение'}
+        local blue,lilac=color(0x87c9ff),color(0xc4a4ff)
+        local tileColors={mint,blue,peach,lilac,peach,blue,mint,blue,rose,mint,peach,lilac,rose,blue,mint}
+        symbols.shield={{10,2,18,5,17,12,14,16,10,19,6,16,3,12,2,5,10,2},{6,10,9,13,14,8}}
+        symbols.card={{2,3,18,3,18,17,2,17,2,3},{6,7,6,13},{3.5,10,8.5,10},{12,8,15,8},{12,12,15,12}}
+        symbols.plane={{2,11,8,8,9,2,11,2,12,8,18,11,18,13,12,12,11,16,14,18,6,18,9,16,8,12,2,13,2,11}}
+        symbols.pill={{3,10,11,2,15,2,18,5,18,9,9,18,5,18,2,15,2,11,3,10},{7,6,14,13}}
+        symbols.heart={{10,18,2,10,2,6,5,3,8,3,10,5,12,3,15,3,18,6,18,10,10,18},{6,10,8,10,9,8,11,12,12,10,14,10}}
+        symbols.pulse={{1,11,5,11,8,3,11,18,14,8,16,11,19,11}}
+        local function tabPair(id,one,two,selected)
+            local w=math.floor((imgui.GetContentRegionAvail().x-9)/2)
+            local a=P.segment(id..'1',one,selected==1,w,32)
+            imgui.SameLine()
+            local b=P.segment(id..'2',two,selected==2,w,32)
+            if a then return 1 elseif b then return 2 end
+            return selected
+        end
+        local function grid()
+            Q.group=tabPair('qgroup','Услуги','Приём и осмотр',Q.group)
+            local cols=UI.room()>=420 and 3 or UI.room()>=262 and 2 or 1
+            local w=math.floor((imgui.GetContentRegionAvail().x-(cols-1)*9)/cols)
+            local first,last=1,9
+            if Q.group==2 then first,last=10,15 end
+            for i=first,last do
+                local tint=tileColors[i]
+                local info=taglines[i]
+                if i==1 or i==2 or i==5 or i==6 then
+                    local key=H.services[i][4]
+                    if i<=2 and Config.data.whCity=='VC' then key=key..'_vc' end
+                    local cost=H.tariff(key)
+                    if cost then info=formatMoney(cost) end
+                end
+                if (i-first)%cols~=0 then imgui.SameLine() end
+                local hit=V.tile('qsvc'..i,w,55,function(c)
+                    local y=7+2*c.press-1.6*c.hot
+                    rect(c,0,0,c.w,c.h,V.mix(c.card,tint,.025+.12*c.hot),10)
+                    local x=11
+                    if c.w>=137 then
+                        x=41
+                        rect(c,8,y+5,28,30,V.mix(c.card,tint,.11+.08*c.hot),8)
+                        icon(c,12,y+10,tileIcons[i],tint)
+                    end
+                    text(c,x,y+1,15,ink,Q.names[i],c.w-x-3,true)
+                    text(c,x,y+23,13,tint,info,c.w-x-3)
+                end,Q.names[i])
+                if hit then Q.choose(i) end
+            end
+            buttons({'Другой ID','Приёмная','Завершить'},function(i)
+                if i==1 then Q.fresh()
+                elseif i==2 then P.open('ДМЦ')
+                else H.endVisit(true);Q.hide() end
+            end,nil,118,'qvisit')
+        end
+        local function preview()
+            local a,err=Q.plan(true)
+            if not a then a=Q.plan(false) end
+            if not a then muted(err or 'Сцена недоступна.');return end
+            local n=0
+            local extra=next(a.stops) and '    + паузы' or ''
+            muted('Реплик   '..#a.messages..'    ·    '..math.max(0,#a.messages-1)*a.delay..' с'..extra)
+            for _,step in ipairs(a.preview) do
+                if step.line then n=n+1;wrapped(n..'.  '..step.line)
+                elseif step.draft then muted('В чат вручную    '..step.draft)
+                elseif step.note then muted('Пауза    '..step.note) end
+            end
+        end
+        local function detail()
+            local i=Q.service
+            if button('Все услуги##qback') then Q.service=nil;Q.error=nil;Q.peek=nil;return end
+            imgui.SameLine();accent(Q.names[i])
+            if Q.lines[Q.keys[i]] then
+                local old=Config.data.fastShort and 2 or 1
+                local new=tabPair('qlines','Hospital Helper','Коротко',old)
+                if old~=new then Config.set('fastShort',new==2);Q.error=nil end
+            end
+            if Q.peek then
+                if button('Назад к запуску##qhide',-1) then Q.peek=nil end
+                preview();return
+            end
+            local s=H.services[i]
+            if s then H.fields(s) end
+            local verb=(s and s[2]) or (Q.extra[i] and Q.extra[i][1])
+            local cmd,why
+            if verb then cmd,why=MED.build(verb) end
+            local later=not Config.data.fastShort and (i==3 or i==7 or i==8)
+            if cmd then muted(cmd..'    ·    Отправка через Enter')
+            elseif later then muted('Параметры можно выбрать в паузе после ответа.')
+            elseif why then muted(why) end
+            local wait=Config.data.interval
+            local w=imgui.GetContentRegionAvail().x
+            local bw=math.floor(37*Config.data.uiScale)
+            local tw=math.max(75,w-2*bw-20)
+            if UI.choice('-##qdelay',false,bw,30*Config.data.uiScale) then Config.set('interval',math.max(4,wait-1)) end
+            imgui.SameLine()
+            V.tile(nil,tw,30,function(c)
+                rect(c,0,0,c.w,30,V.mix(c.card,mint,.05),8)
+                icon(c,10,5,'clock',mint)
+                text(c,39,7,15,ink,(c.w>268 and 'Автоотправка RP    ·    ' or 'RP    ·    ')..Config.data.interval..' с',c.w-45,true)
+            end,'Интервал RP   '..Config.data.interval..' с')
+            imgui.SameLine()
+            if UI.choice('+##qdelay',false,bw,30*Config.data.uiScale) then Config.set('interval',math.min(15,wait+1)) end
+            if UI.choice(verb and 'Начать RP + чат##qstart' or 'Начать RP##qstart',true,-1,36*Config.data.uiScale) then
+                Q.start(not not verb)
+                if not Q.visible then return end
+            end
+            buttons(verb and {'Реплики','Только RP','Вставить'} or {'Реплики','Настройки'},function(j)
+                if j==1 then Q.peek=true
+                elseif not verb then goPrefs()
+                elseif j==2 then Q.start(false)
+                elseif cmd then medDraft(verb);Q.hide()
+                else Q.error=why end
+            end,nil,110,'qact')
+            errorText()
+        end
+        local function running(a)
+            if a.point then
+                accent(Q.names[a.service]..'    ·    Пауза')
+                wrapped(a.point.info)
+                if a.point.edit and H.services[a.service] then
+                    H.fields(H.services[a.service])
+                    local cmd,why=MED.build(a.verb)
+                    muted(cmd or why)
+                elseif a.point.verb then
+                    muted(a.initialDraft or '')
+                end
+                if UI.choice('Продолжить##qrp',true,-1,34*Config.data.uiScale) then RP.pause() end
+                if button('Остановить##qrp',-1) then rpStop();Q.service=nil;Q.error=nil end
+            else
+                muted('RP каждые '..a.delay..' с    ·    '..(a.paused and 'Пауза' or a.waiting or 'Следующая через '..math.max(0,math.ceil(a.at-RP.now()))..' с'))
+                RP.panel()
+            end
+            errorText()
+        end
+        function Q.body()
+            local p=MED.player
+            if Q.prefs then
+                if button('Назад##qprefs',-1) then Q.prefs=nil;Q.capture=nil;return end
+                Q.bindPanel()
+            elseif Q.edit then idForm()
+            elseif not samePatient(p) then
+                muted('Приём остановлен. Уточни ID пациента, чтобы начать заново.')
+                if button('Новый пациент##qnew',-1) then
+                    if RP.active and RP.active.patient then rpStop() end
+                    Q.fresh()
+                end
+            elseif RP.active then running(RP.active)
+            elseif Q.service then detail()
+            else grid() end
+        end
+        function Q.size(screen)
+            local s=Config.data.uiScale
+            local w=math.min(math.max(200,screen.x-12),math.floor(514*s+10))
+            local narrow=(w-32)/s<420
+            local active=RP.active
+            local h=Q.prefs and 398 or Q.edit and (MED.player and 267 or 229)
+                or active and (active.point and active.point.edit and 411 or 334)
+                or Q.peek and 495 or Q.service and (Q.service==3 and 469 or Q.service<=2 and 430 or 390)
+                or (Q.group==1 and 392 or 330)
+            if narrow or Config.data.classic then h=h+125 end
+            return w,math.min(math.max(140,screen.y-12),math.floor(h*math.max(s,1)+.5))
+        end
+        function Q.draw(screen)
+            local w,h=Q.size(screen)
+            imgui.SetNextWindowSize(vec(w,h),imgui.Cond.Always)
+            local maxX,maxY=math.max(0,screen.x-w-4),math.max(0,screen.y-h-4)
+            local pos=Q.lastPos
+            if not pos then
+                imgui.SetNextWindowPos(vec(math.max(0,(screen.x-w)*.5),math.max(0,math.min(maxY,screen.y*.28))),imgui.Cond.Always)
+            elseif pos.x<0 or pos.y<0 or pos.x>maxX or pos.y>maxY then
+                imgui.SetNextWindowPos(vec(math.max(0,math.min(maxX,pos.x)),math.max(0,math.min(maxY,pos.y))),imgui.Cond.Always)
+            end
+            local flags=imgui.WindowFlags
+            if imgui.Begin('Быстрый приём    /    '..Q.label()..'###wh-fast-visit',UI.medOpen,flags.NoResize+flags.NoCollapse) then
+                imgui.SetWindowFontScale(Config.data.uiScale)
+                if imgui.GetWindowPos then
+                    local at=imgui.GetWindowPos()
+                    Q.lastPos={x=at.x,y=at.y}
+                end
+                local p=MED.player
+                if Q.edit then p=resolve(value(Q.id)) end
+                if Q.prefs then p=nil end
+                top(p,samePatient(p))
+                local a=RP.active
+                local page=Q.prefs and 'prefs' or Q.edit and 'id' or a and (a.point and 'wait' or 'play')
+                    or Q.peek and 'read' or Q.service and 'service'..Q.service or 'list'..Q.group
+                V.beginPage('quick'..page)
+                Q.combo=false
+                if imgui.BeginChild('qbody'..page,vec(0,0),false) then Q.body() end
+                imgui.EndChild()
+                V.endPage()
+            end
+            imgui.End()
+            if not UI.medOpen[0] then Q.hide() end
+        end
+
+
         end
         function P.switchMode(i)
             if i~=3 and RP.active and RP.active.patient then rpStop() end
@@ -16761,15 +17542,15 @@ do
         local flags=f.NoCollapse+f.NoResize+f.NoSavedSettings+f.NoFocusOnAppearing+f.NoInputs+f.NoMove+(f.NoTitleBar or 0)
         if imgui.Begin('##rp-cue',nil,flags) then
             local n=#a.messages
-            local seconds=math.max(0,a.at-clock())
-            local status=a.paused and 'Пауза' or a.waiting or (seconds..' с')
-            local nextLine=fromGame(a.messages[a.index])
+            local seconds=math.max(0,math.ceil(a.at-RP.now()))
+            local status=a.point and 'Жду ответ' or a.paused and 'Пауза' or a.waiting or (seconds..' с')
+            local nextLine=a.point and a.point.info or fromGame(a.messages[a.index])
             V.tile(nil,-1,76,function(c)
                 text(c,3,1,15,c.accent,'RP   '..(a.index-1)..'/'..n..'    ·    '..status,c.w*.5,true)
                 if c.w>390 then text(c,c.w-194,1,14,fog,'/whpause    ·    '..(Config.data.rpStopKey==0 and '/whstop' or rpKeyName()),194)
                 else text(c,c.w-86,1,14,fog,'/whpause',86) end
                 text(c,3,25,16,ink,nextLine,c.w-6,true)
-                text(c,3,46,13,fog,a.scene,c.w-6)
+                text(c,3,46,13,fog,a.fast and ('ID '..a.patient.id..'   '..fromGame(a.patient.nick)..'   /   '..a.scene..'   ·   '..UI.pro.fast.label()) or a.scene,c.w-6)
                 rect(c,3,68,c.w-6,4,c.card,2)
                 rect(c,3,68,(c.w-6)*(a.index-1)/n,4,mint,2)
             end,'RP '..(a.index-1)..'/'..n..'   '..status..'   /whpause\n'..nextLine,1)
@@ -18157,15 +18938,16 @@ imgui.OnInitialize(function()
 end)
 local mainFrame = imgui.OnFrame(function()
     local visible=isReady() and (UI.showMain[0] or UI.medOpen[0])
-    if not visible then UI.pro.art.fx.first=true end
+    if not visible then UI.pro.art.fx.first=true;UI.pro.fast.typing=nil end
     return visible
 end,function()
     local v=UI.pro.art
-    v.tick(UI.medOpen[0] and 'med' or 'main')
+    v.tick(UI.medOpen[0] and (UI.pro.fast.visible and 'fast' or 'med') or 'main')
     withStyle(function()
         local display=imgui.GetIO().DisplaySize
         local mw,mh=math.max(340,display.x-12),math.max(230,display.y-12)
         if UI.medOpen[0] then
+            if UI.pro.fast.visible then UI.pro.fast.draw(display);return end
             imgui.SetNextWindowSize(vec(math.min(mw,800),math.min(mh,580)),imgui.Cond.FirstUseEver)
             imgui.SetNextWindowSizeConstraints(vec(math.min(mw,620),math.min(mh,350)),vec(mw,mh))
             if imgui.Begin('WorkHelper ULTRA · ДМЦ',UI.medOpen) then
@@ -18184,11 +18966,12 @@ end,function()
         imgui.SetNextWindowSize(vec(math.min(1100,mw),math.min(728,mh)),imgui.Cond.FirstUseEver)
         imgui.SetNextWindowSizeConstraints(vec(math.min(mw,660),math.min(mh,390)),vec(mw,mh))
         imgui.SetNextWindowPos(vec(screen.x*.5,screen.y*.5),imgui.Cond.FirstUseEver,vec(.5,.5))
-        if imgui.Begin('WorkHelper ULTRA     /     FEP mods     /     4.2.0###workhelper-ultra',UI.showMain) then
+        if imgui.Begin('WorkHelper ULTRA     /     FEP mods     /     4.3.0###workhelper-ultra',UI.showMain) then
             UI.pro.draw()
         end
         imgui.End()
     end)
+    UI.pro.fast.typing=imgui.GetIO().WantTextInput
     v.inMenu=false
 end)
 mainFrame.LockPlayer = true
@@ -18280,6 +19063,14 @@ local function installEvents()
         UI.pro.ads.stop();UI.pro.clinic.clear()
         Shift.reset()
     end
+    attach('onPlayerQuit',function(id)
+        -- Even a reconnect with the same nickname must be explicitly confirmed again.
+        if MED.player and MED.player.id==id then MED.player.left=true end
+        if UI.pendingPatient and UI.pendingPatient.id==id then UI.pendingPatient.left=true end
+        if RP.active and RP.active.patient and RP.active.patient.id==id then RP.active.patient.left=true end
+        for _,queued in ipairs(UI.pro.clinic.waiting) do if queued.id==id then queued.left=true end end
+        for _,near in ipairs(UI.pro.clinic.near or {}) do if near.id==id then near.left=true end end
+    end)
     attach('onConnectionLost',function()
         endSession()
         if Reconnect.pending then Reconnect.pending.reason = 'lost'
@@ -18323,7 +19114,7 @@ end
 local function toggleMenu(args)
     if type(args)=='string' and trim(args)~='' then UI.pro.homeCommand(args);return end
     if UI.placingMini then finishMiniPlacement() end
-    if UI.medOpen[0] then UI.medOpen[0] = false; return end
+    if UI.medOpen[0] then UI.medOpen[0] = false;UI.pro.fast.visible=false;return end
     UI.showMain[0] = not UI.showMain[0]
     UI.status = ''
 end
@@ -18342,7 +19133,7 @@ function main()
     while not isSampLoaded() do wait(100) end
     while not isSampAvailable() do wait(100) end
     local commands = {
-        {'whad',UI.pro.ads.command},{'whmed',UI.pro.clinic.command},{'whmode',UI.pro.modeCommand},
+        {'whfast',UI.pro.fast.command},{'whad',UI.pro.ads.command},{'whmed',UI.pro.clinic.command},{'whmode',UI.pro.modeCommand},
         {'whadstop',function() UI.pro.ads.stop('AutoAd остановлен.') end},
         {'whsafe',UI.pro.basic},{'whstyle',function() UI.pro.open('Настройки');UI.pro.resetScroll=true end},
         {'whstudio',function() UI.pro.open('Мои сцены') end},{'whpause',RP.pause},{'whwatch',function() UI.pro.open('Цели цен') end},
@@ -18378,8 +19169,8 @@ function main()
         local ok,found=pcall(sampIsChatCommandDefined,'autoad')
         UI.pro.otherAds=ok and found or false
     end
-    print('[WorkHelper] 4.2.0 initialized. Menu: /wh; hospital: /whhm ID')
-    pcall(sampAddChatMessage,'[FEP] WorkHelper ULTRA 4.2.0  |  /wh   /whad   /whmed   /whmarket',0x52DACA)
+    print('[WorkHelper] 4.3.0 initialized. Menu: /wh; hospital: /whfast [ID]')
+    pcall(sampAddChatMessage,toGame('[FEP] WorkHelper ULTRA 4.3.0  |  /wh   /whad   /whmed   /whfast   '..UI.pro.fast.label()),0x52DACA)
     local ok, lib = pcall(require,'samp.events')
     if not ok or type(lib)~='table' then ok,lib=pcall(require,'lib.samp.events') end
     if ok and type(lib) == 'table' then
@@ -18432,9 +19223,10 @@ function main()
         if spawned and not ArchiveMarket.rows then ArchiveMarket.indexStep(128) end
         if spawned then UI.pro.daily(clock()) end
         UI.pro.updateTick(clock(),spawned)
+        UI.pro.fast.tick(spawned)
         RP.tick(connected,spawned)
         UI.pro.ads.tick(connected,spawned)
-        if not spawned and wasSpawned then
+        if not spawned and (wasSpawned or UI.medOpen[0]) then
             UI.pro.clinic.clear();UI.medOpen[0]=false
         end
         if not spawned and wasSpawned then statsRequested=not Config.data.autoStats; statsAfter=clock()+2 end

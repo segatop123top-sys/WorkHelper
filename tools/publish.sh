@@ -11,7 +11,7 @@ files=(
  .gitattributes .gitignore .github/workflows/release.yml README.md README_RU.txt
  CHANGELOG.md PUBLISH.cmd WorkHelper.lua
  art/embed.py art/objects.py art/sky.js art/github.js
- docs/PUBLISH.md docs/WorkHelper.lua.txt docs/cover.png docs/menu.gif docs/main.png docs/clinic.png docs/ads.png docs/card.png docs/night.png docs/style.png
+ docs/PUBLISH.md docs/WorkHelper.lua.txt docs/cover.png docs/menu.gif docs/main.png docs/quick.png docs/clinic.png docs/ads.png docs/card.png docs/night.png docs/style.png
  docs/setup.png docs/zip.png docs/lua.png
  src/BUILD.txt src/build.sh src/imports.def src/mock-win.c src/package.S src/res.S
  src/resources.py src/setup.c src/test_setup.py src/version.py

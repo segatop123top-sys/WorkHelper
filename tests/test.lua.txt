@@ -842,6 +842,187 @@ do
     eq(nextBoot.cfg.data.whCity,'SA');eq(nextBoot.cfg.data.orgPrices.dmc,initial)
 end
 
+-- Fast patient intake. Drive callbacks, the UI and main loop without a live client.
+do
+    local q,h,m,r=P.fast,P.clinic,T.med,T.rp
+    local function hit(id) click=id;draw();eq(click,nil,'button '..id) end
+    local function key(v,flags) T.window(0x100,v,flags or 0) end
+    local function altm(bits) T.window(0x104,77,bits or 0x20000000) end
+    local function back() commands.whfast('');assert(q.visible);draw() end
+    local sent,drafts={},{}
+    local players={[42]='Max_West',[0]='Zero_Name',[1003]='Alex_Stone',[9]='Kate_Hill'}
+    local function clearSent() sent={};drafts={} end
+    sampGetPlayerNickname=function(id) return players[id] end
+    sampIsPlayerConnected=function(id) return not not players[id] end
+    sampIsLocalPlayerSpawned=yes
+    sampIsChatInputActive=no;sampIsDialogActive=no;isPauseMenuActive=no
+    sampSetChatInputEnabled=function(on) assert(on) end
+    sampSetChatInputText=function(s) drafts[#drafts+1]=T.from(s) end
+    sampSendChat=function(s)
+        assert(#s<=128,'chat overflow')
+        s=T.from(s)
+        assert(not s:find('[%c{}]') and #s>0,s)
+        local k=s:match('^/(%w+)')
+        assert(not k or k=='me' or k=='do' or k=='todo' or (k=='n' and C.data.fastHints),s)
+        sent[#sent+1]=s
+    end
+    width,height=496,392;C.data.uiScale=1;C.data.classic=false;C.data.autoStats=false;C.data.showCue=true
+    U.medOpen[0]=false;U.showMain[0]=false
+    eq(q.label(),'Alt + M');eq(C.data.fastShort,false);eq(C.data.fastHints,false);eq(C.data.fastWait,true)
+    eq(C.fastKeys(115,4,0),77);eq(C.fastKeys(13,0,0),77);eq(C.fastKeys('X',1,0),77)
+    key(77);tick();eq(q.visible,false)
+    altm(0x60000000);tick();eq(q.visible,false,'repeat ignored')
+    sampIsChatInputActive=yes;altm();tick();eq(q.visible,false)
+    sampIsChatInputActive=no;sampIsDialogActive=yes;altm();tick();eq(q.visible,false)
+    sampIsDialogActive=no;isPauseMenuActive=yes;altm();tick();eq(q.visible,false)
+    isPauseMenuActive=no;isGameWindowForeground=no;altm();tick();eq(q.visible,false)
+    isGameWindowForeground=yes;altm();sampIsChatInputActive=yes;tick();eq(q.visible,false,'blocked in tick')
+    sampIsChatInputActive=no
+    altm();tick();eq(q.visible,true);eq(q.edit,true);draw()
+    altm();tick();eq(q.visible,false)
+    commands.whhm('');eq(q.edit,true);draw()
+    hit('Настройки##qentry2');draw();eq(q.prefs,true)
+    hit('Назначить    ·    Alt + M##qbind');assert(q.capture)
+    key(122);eq(q.label(),'Alt + M');assert(q.notice)
+    key(27);eq(q.capture,nil)
+    hit('Назначить    ·    Alt + M##qbind')
+    isKeyDown=function(k) return k==17 or k==16 end
+    key(17);assert(q.capture);key(66);eq(q.label(),'Ctrl + Shift + B');eq(q.capture,nil)
+    eq(T.storage.save(C),true);local loaded=boot()
+    eq(loaded.ui.pro.fast.label(),'Ctrl + Shift + B')
+    key(66);tick();eq(q.visible,false)
+    isKeyDown=no;key(66);tick();eq(q.visible,false)
+    isKeyDown=function(k) return k==17 or k==16 end
+    key(66);tick();eq(q.visible,true)
+    isKeyDown=no;key(27);tick();eq(q.visible,false)
+    eq(q.bind(0,0),true);key(66);tick();eq(q.visible,false);back()
+    eq(q.bind(121,1),true);C.set('rpStopKey',121);eq(q.label(),'Alt + M');C.set('rpStopKey',122)
+    eq(q.bind(77,4),true)
+    hit('Настройки##qentry2');hit('Назначить    ·    Alt + M##qbind')
+    now=now+16;tick();eq(q.capture,nil)
+    hit('Назад##qprefs')
+    for _,bad in ipairs({'-1','1.2','12345','1004','abc','00999','43','/quit'}) do
+        commands.whfast(bad);eq(q.edit,true);eq(m.player,nil);draw();assert(q.error)
+    end
+    commands.whfast('0');eq(m.player.id,0);draw()
+    local before=h.finished;hit('Другой ID##qvisit1');eq(m.player,nil);eq(h.finished,before)
+    commands.whfast('1003');eq(m.player.nick,'Alex_Stone')
+    hit('Завершить##qvisit3');eq(U.medOpen[0],false);eq(m.player,nil)
+    commands.whfast('');T.write(q.id,'42');draw();eq(q.confirmed.nick,'Max_West')
+    players[42]='Other_Name';hit('Открыть##qgo');eq(m.player,nil);assert(q.error)
+    players[42]='Max_West';draw()
+    local input=mock.InputTextWithHint
+    mock.InputTextWithHint=function(k,_,_,_,flags)
+        assert(k=='##qID' and flags>=32,'submit flag')
+        return true
+    end
+    draw();mock.InputTextWithHint=input
+    eq(q.edit,false);eq(m.player.id,42);eq(m.player.nick,'Max_West')
+    hit('##qgroup2');draw();hit('##qsvc10')
+    local greeting=assert(q.plan(true));eq(T.from(greeting.messages[1]),'Здравствуйте, Max West')
+    hit('Все услуги##qback');hit('##qgroup1');hit('##qsvc1')
+    hit('Реплики##qact1');eq(q.peek,true);draw();hit('Назад к запуску##qhide')
+    C.set('interval',6);hit('+##qdelay');eq(C.data.interval,7)
+    C.set('interval',15);hit('+##qdelay');eq(C.data.interval,15)
+    C.set('interval',4);hit('-##qdelay');eq(C.data.interval,4)
+    C.set('interval',7)
+    local ms=4294967000
+    getGameTimer=function() return ms end
+    local function advance(n) ms=(ms+n)%4294967296;now=now+math.floor(n/1000);tick() end
+    r.nextAllowed=nil
+    hit('Начать RP + чат##qstart')
+    eq(r.active.delay,7);eq(q.visible,false);eq(#sent,0);tick()
+    eq(#sent,1);eq(#drafts,0);draw(3)
+    C.set('interval',4);advance(6999);eq(#sent,1,'no early send across wrap')
+    advance(1);eq(#sent,2,'auto despite closed menu');eq(r.active,nil);tick()
+    eq(#drafts,1);eq(drafts[1],'/heal 42 1200')
+    back();hit('##qsvc2');hit('Только RP##qact2');eq(r.active.delay,4)
+    advance(6999);eq(#sent,2,'cross-scene cooldown')
+    advance(1);eq(#sent,3)
+    advance(3999);eq(#sent,3);advance(1);tick();eq(#sent,4);eq(#drafts,1)
+    commands.whmed('42');h.choose(2);h.beginRP(true);assert(r.active and r.active.afterDraft)
+    eq(r.active.afterDraft,'/healactor 42 '..h.tariff('healactor'));commands.whstop()
+    commands.whfast('42');q.choose(10);advance(20000);clearSent()
+    assert(q.start(false));tick();eq(#sent,1);advance(1250);commands.whpause()
+    advance(11000);eq(#sent,1);commands.whpause()
+    advance(2749);eq(#sent,1);advance(1);eq(#sent,2)
+    sampIsChatInputActive=yes;advance(40000);eq(#sent,2)
+    sampIsChatInputActive=no;sampIsDialogActive=yes;advance(1000);eq(#sent,2)
+    sampIsDialogActive=no;isPauseMenuActive=yes;advance(1000);eq(#sent,2)
+    isPauseMenuActive=no;isGameWindowForeground=no;tick();eq(#sent,2);isGameWindowForeground=yes;tick();eq(#sent,3);eq(r.active,nil)
+    commands.whfast('42');q.choose(12);assert(q.start(false));advance(60000)
+    eq(#sent,4,'no backlog burst');tick();eq(#sent,4)
+    advance(4000);eq(r.active.point~=nil,true);advance(90000);eq(#sent,5)
+    altm();tick();eq(q.visible,true);hit('Продолжить##qrp');tick();eq(#sent,6)
+    key(122);advance(10000);eq(r.active,nil);eq(#sent,6)
+    commands.whfast('42');q.choose(12);assert(q.start(true));advance(4000);advance(4000)
+    assert(r.active.point);events.onPlayerQuit(42,0);tick();eq(r.active,nil)
+    eq(q.choose(5),false,'disconnected ID remains blocked on reconnect');eq(m.build('/heal'),nil)
+    commands.whfast('42');q.choose(3);assert(q.start(true))
+    for j=1,4 do advance(4000) end
+    eq(r.active.point.edit,true);commands.whpause();eq(q.visible,true);eq(not not r.active.paused,true);draw()
+    hit('14 дней##term2');hit('Полностью здоров');hit('Продолжить##qrp')
+    eq(r.active.afterDraft,'/medcard 42 3 1 100000')
+    while r.active do assert(not r.active.paused);advance(4000) end
+    players[42]='Reused_Name';tick();eq(#drafts,0,'changed after last line')
+    players[42]='Max_West';commands.whfast('42');q.choose(7);assert(q.start(true));advance(4000);advance(4000)
+    assert(r.active.point);commands.whfast('');T.write(m.qty,'5');hit('Продолжить##qrp')
+    eq(r.active.afterDraft,'/recept 42 5')
+    players[42]='New_Name';advance(4000);eq(r.active,nil);eq(#drafts,0)
+    players[42]='Max_West'
+    local timed=0
+    -- All 15 actions, detailed and short, with/without service drafts and optional /n.
+    for variant=1,4 do
+        C.set('fastShort',variant==2);C.set('fastHints',variant==3)
+        C.set('fastWait',variant~=4)
+        for i=1,15 do
+            commands.whfast('42');eq(q.choose(i),true);draw()
+            if i==3 then m.cardTerm=0;m.cardStatus=0;h.fill() end
+            if i==7 then T.write(m.qty,'3') end
+            if i==8 then T.write(m.qty,'20') end
+            local include=variant~=4
+            local plan,err=q.plan(include);assert(plan,'plan '..i..' '..tostring(err));assert(#plan.messages>0)
+            if variant==4 then eq(next(plan.stops),nil,'uninterrupted '..i) end
+            clearSent()
+            assert(q.start(include));local n=0
+            while r.active do
+                n=n+1;assert(n<60,'stuck '..i);advance(4000)
+                if r.active and r.active.paused then
+                    tick();commands.whfast('');draw()
+                    commands.whpause();assert(not r.active.paused)
+                end
+            end
+            tick()
+            eq(#sent,#plan.messages,'all lines for '..i)
+            for k,raw in ipairs(plan.messages) do assert(T.to(sent[k])==raw,'out of order') end
+            timed=timed+#sent
+            eq(#drafts,plan.verb and 1 or 0,'draft count '..i)
+            if plan.verb then eq(drafts[1],m.build(plan.verb),'draft '..i) end
+        end
+    end
+    print('Fast clinic: '..timed..' lines in 60 timed runs')
+    C.set('fastWait',true);C.set('fastHints',false)
+    for _,size in ipairs({{1060,670,1},{620,420,1.35},{355,280,.85}}) do
+        width,height,C.data.uiScale=size[1],size[2],size[3]
+        local w,ht=q.size(vec(width,height));assert(w<=width and ht<=height)
+        for _,classic in ipairs({false,true}) do
+            C.data.classic=classic
+            commands.whfast('42');q.group=2;draw();q.group=1;draw()
+            for i=1,15 do q.choose(i);draw();q.peek=true;draw() end
+            eq(P.art.failed,nil)
+        end
+    end
+    C.data.classic=false
+    commands.whfast('42');q.choose(1);assert(q.start(true))
+    commands.whmode('2');eq(r.active,nil)
+    commands.whfast('42');q.choose(2);assert(q.start(true));advance(4000)
+    events.onConnectionLost();advance(4000);eq(q.visible,false);eq(r.active,nil);eq(m.player,nil);eq(U.pendingChat,nil)
+    commands.whfast('42');q.choose(1);assert(q.start(true))
+    sampIsLocalPlayerSpawned=no;tick();eq(r.active,nil);eq(m.player,nil);sampIsLocalPlayerSpawned=yes
+    C.set('interval',9);eq(T.storage.save(C),true);local again=boot()
+    eq(again.cfg.data.interval,9);eq(again.ui.pro.fast.visible,false);eq(again.med.player,nil);eq(again.rp.active,nil)
+end
+
 local scenes=0;for _,p in ipairs(T.pack) do scenes=scenes+#p.scenes end
 for k in pairs(paths) do originalRemove(k) end
 print('PASS '..passed..' checks; '..#P.pages..' screens (basic UI x3, draw list x4); '..#A.rows..' catalog rows; '..scenes..' scenes; '..#P.commands..' commands')
