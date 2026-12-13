@@ -37,6 +37,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc binutils binutils-mingw-w64-x86-64 luajit liblua5.4-0
+          gcc --version
+          ld --version
+          python3 --version
+          luajit -v
       - name: Проверить версию, собрать EXE и протестировать
         id: package
         shell: bash

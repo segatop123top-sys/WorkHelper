@@ -11,11 +11,11 @@ files=(
  .gitattributes .gitignore .github/workflows/release.yml README.md README_RU.txt
  CHANGELOG.md PUBLISH.cmd WorkHelper.lua
  art/embed.py art/objects.py art/sky.js art/github.js
- docs/PUBLISH.md docs/cover.png docs/menu.gif docs/main.png docs/night.png docs/style.png
+ docs/PUBLISH.md docs/WorkHelper.lua.txt docs/cover.png docs/menu.gif docs/main.png docs/night.png docs/style.png
  docs/setup.png docs/zip.png docs/lua.png
  src/BUILD.txt src/build.sh src/imports.def src/mock-win.c src/package.S src/res.S
  src/resources.py src/setup.c src/test_setup.py src/version.py
- tests/luajit.py tests/real_json.py tests/test.lua.txt tools/publish.sh tools/release.py
+ tests/luajit.py tests/real_json.py tests/test.lua.txt tools/publish.sh tools/release.py tools/review.py
 )
 for f in "${files[@]}"; do
   [[ -f "$f" && ! -L "$f" ]] || fail "Отсутствует обычный файл $f. Проверь распаковку."

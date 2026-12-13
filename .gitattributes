@@ -2,6 +2,7 @@
 *.cmd text eol=crlf
 README_RU.txt -text
 *.lua -text
+docs/WorkHelper.lua.txt linguist-language=Lua linguist-generated=true
 *.png binary
 *.gif binary
 *.mp4 binary

@@ -3,16 +3,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/segatop123top-sys/WorkHelper/actions/workflows/release.yml"><img src="docs/setup.png" width="31%" alt="Сборки для Windows x64 в Actions"></a>
+  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe"><img src="docs/setup.png" width="31%" alt="Скачать установщик для Windows x64"></a>
   &nbsp;
-  <a href="https://github.com/segatop123top-sys/WorkHelper/archive/refs/heads/main.zip"><img src="docs/zip.png" width="25%" alt="Скачать исходники в ZIP"></a>
+  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.zip"><img src="docs/zip.png" width="25%" alt="Скачать полный архив ZIP"></a>
   &nbsp;
-  <a href="https://github.com/segatop123top-sys/WorkHelper/raw/refs/heads/main/WorkHelper.lua"><img src="docs/lua.png" width="24%" alt="Скачать только WorkHelper.lua"></a>
+  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.lua"><img src="docs/lua.png" width="24%" alt="Скачать только WorkHelper.lua"></a>
 </p>
 
 <p align="center">
-  <strong>Windows x64</strong> &nbsp;·&nbsp; MoonLoader &nbsp;·&nbsp; mimgui &nbsp;·&nbsp;
-  <a href="https://github.com/segatop123top-sys/WorkHelper/actions/workflows/release.yml">Проверки</a> &nbsp;·&nbsp; <a href="CHANGELOG.md">Что нового</a>
+  <strong>Windows x64</strong> &nbsp;·&nbsp; MoonLoader &nbsp;·&nbsp; mimgui<br>
+  <a href="docs/WorkHelper.lua.txt">Читать код Lua</a> &nbsp;·&nbsp; <a href="src/setup.c">Код установщика</a> &nbsp;·&nbsp;
+  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/SHA256SUMS.txt">Проверить SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/segatop123top-sys/WorkHelper/releases">Все версии</a> &nbsp;·&nbsp; <a href="CHANGELOG.md">Что нового</a>
 </p>
 
 <p align="center">
@@ -21,10 +22,6 @@
   <sub>Меню версии 4.1.0 в тестовой среде. Нажми на анимацию, чтобы открыть статичный кадр.</sub>
 </p>
 
-## Где взять сборку
-
-Кнопка «Скачать для ПК» открывает GitHub Actions. Открой успешную сборку и нажми **Artifacts → WorkHelper**. Внутри найдёшь установщик и файл для ручной установки. Кнопка «Архив ZIP» скачивает исходный код.
-
 ## Первый запуск
 
 1. Установи **MoonLoader** и **mimgui**. Для автоматического учёта по событиям сервера понадобится **SAMP.Lua**.
@@ -32,6 +29,58 @@
 3. Запусти игру или перезапусти её, если она уже была открыта. Введи **`/wh`** и выбери шесть нужных разделов через «Настроить».
 
 Установщик без цифровой подписи. Для ручной установки сохрани старый скрипт отдельно и скопируй только `WorkHelper.lua` в `moonloader`. Устанавливать оба варианта не нужно.
+
+## Как проверить сборку
+
+[GitHub Actions](https://github.com/segatop123top-sys/WorkHelper/actions/workflows/release.yml) собирает установщик из исходников и проверяет, что в EXE встроена точная копия [WorkHelper.lua](WorkHelper.lua). У каждого [релиза](https://github.com/segatop123top-sys/WorkHelper/releases) есть ссылка на исходный коммит, журнал проверок и контрольные суммы.
+
+<details>
+<summary><b>Проверить скачанный файл без запуска EXE</b></summary>
+
+Открой PowerShell в папке с загрузкой и выполни команду для нужного файла.
+
+```powershell
+Get-FileHash .\WorkHelper-Setup.exe -Algorithm SHA256
+Get-FileHash .\WorkHelper.zip -Algorithm SHA256
+Get-FileHash .\WorkHelper.lua -Algorithm SHA256
+```
+
+Сравни поле `Hash` с SHA-256 возле того же имени на странице **своей версии**. Регистр букв не важен. Если цифры или буквы различаются, не запускай файл. Совпадение подтверждает, что скачанная копия идентична файлу релиза. Сам код можно проверить отдельно.
+
+</details>
+
+<details>
+<summary><b>Посмотреть, что делает скрипт и какие данные использует</b></summary>
+
+| Что проверить | Где смотреть |
+| --- | --- |
+| Поиск игры, включая один системный диск | [Выбор папки](src/setup.c#L269-L309) |
+| Запрос прав при отказе Windows в записи | [Подтверждение и отмена](src/setup.c#L377-L404) |
+| Замена прошлой версии и резервные копии | [Подготовка файлов](src/setup.c#L504-L601) |
+| Путь к настройкам и локальному профилю | [Хранение данных](docs/WorkHelper.lua.txt#L147-L222) |
+| Отправка реплик и команда остановки | [Отыгровки](docs/WorkHelper.lua.txt#L2150-L2185) · [Команды](docs/WorkHelper.lua.txt#L5378-L5398) |
+| Загрузка цен по ID сервера и предмета | [Запрос к ArizonaMarket.fun](docs/WorkHelper.lua.txt#L4593-L4615) |
+| Проверка обновлений, отключённая в 4.1.0 | [Условия запуска](docs/WorkHelper.lua.txt#L4871-L4881) |
+
+[Версия для чтения](docs/WorkHelper.lua.txt) пропускает строки трёх таблиц рынка и байты трёх PNG. [Проверка](tools/review.py) заново создаёт эту версию из полного скрипта и сравнивает каждый байт. В первых строках указан SHA-256 полного файла. Для установки используй только `WorkHelper.lua`.
+
+</details>
+
+<details>
+<summary><b>Собрать установщик самостоятельно</b></summary>
+
+Скачай исходники нужного тега и открой корень проекта в Ubuntu 24.04 x64. Для 4.1.0 выполни следующие команды.
+
+```bash
+sudo apt-get update
+sudo apt-get install gcc binutils binutils-mingw-w64-x86-64 python3 luajit liblua5.4-0
+python3 tools/release.py --tag v4.1.0
+(cd dist && sha256sum --check SHA256SUMS.txt)
+```
+
+Результат появится в папке `dist`. Последняя команда проверяет целостность локальной сборки. Версии компилятора и компоновщика могут повлиять на хеш EXE. Их можно сверить с журналом релиза. [Тесты скрипта](tests/test.lua.txt) и [сценарии установщика](src/test_setup.py) используют симуляцию игры и Windows.
+
+</details>
 
 ## Что открыть
 

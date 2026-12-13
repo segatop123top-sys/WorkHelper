@@ -25,6 +25,24 @@ def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def provenance(sums):
+    result = '\n## Как проверить сборку\n\n'
+    repo = os.environ.get('GITHUB_REPOSITORY', '')
+    commit = os.environ.get('GITHUB_SHA', '')
+    run_id = os.environ.get('GITHUB_RUN_ID', '')
+    if (re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+', repo)
+            and re.fullmatch('[a-f0-9]{40}', commit) and run_id.isdecimal()):
+        url = f'https://github.com/{repo}'
+        source = f'{url}/blob/{commit}'
+        result += (f'[Код Lua для чтения]({source}/docs/WorkHelper.lua.txt) · '
+                   f'[Установщик на C]({source}/src/setup.c) · '
+                   f'[Коммит `{commit[:8]}`]({url}/commit/{commit}) · '
+                   f'[Журнал сборки]({url}/actions/runs/{run_id})\n\n')
+    return (result + 'В папке загрузки выполни в PowerShell `Get-FileHash .\\WorkHelper-Setup.exe -Algorithm SHA256`. '
+            'Сравни поле `Hash` со строкой установщика. Регистр букв не важен.\n\n'
+            '~~~text\n' + sums + '~~~\n')
+
+
 def notes(version):
     history = Path('CHANGELOG.md').read_text(encoding='utf-8')
     match = re.search(r'^## ' + re.escape(version) + r'[ \t]*\n(.+?)(?=^## |\Z)', history, re.M | re.S)
@@ -78,7 +96,7 @@ def package(version, exe):
                 raise ValueError('Release archive did not round-trip')
         sums = ''.join(f'{digest(path)}  {path.name}\n' for path in sorted(staging.iterdir()))
         (staging/'SHA256SUMS.txt').write_text(sums, encoding='ascii')
-        (staging/'notes.md').write_text(notes(version),encoding='utf-8')
+        (staging/'notes.md').write_text(notes(version) + provenance(sums), encoding='utf-8')
         dist = Path('dist')
         dist.mkdir(exist_ok=True)
         for item in sorted(staging.iterdir()):
@@ -99,6 +117,7 @@ def main():
         raise SystemExit('Install LuaJIT or texlua')
     if not os.getenv('WH_LD') and 'i386pep' not in subprocess.check_output(['ld','-V'],text=True):
         os.environ['WH_LD']='x86_64-w64-mingw32-ld'
+    run(sys.executable, 'tools/review.py')
     run('sh','src/build.sh')
     exe = Path(f'WorkHelper-ULTRA-{version}-Setup.exe')
     verify(exe,version)

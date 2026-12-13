@@ -43,6 +43,10 @@ use a development copy with Blender 4.3, Node.js, Inkscape and Python 3.
 This replaces the two PNG literals in the local development copy of WorkHelper.lua.
 Rebuild the installer afterwards. Pixel output can vary with renderer versions.
 
+After changing WorkHelper.lua, run python3 tools/review.py --write and commit
+docs/WorkHelper.lua.txt with it. This text-only view is for code review.
+The installer always reads the complete WorkHelper.lua at the repository root.
+
 For a packaged release, run python3 tools/release.py on Linux with LuaJIT,
 liblua5.4.so.0, GNU ld (i386pep), binutils, GCC and Python 3 installed.
 The script_version call in WorkHelper.lua controls all installer version fields.
