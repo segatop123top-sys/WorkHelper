@@ -1,13 +1,13 @@
 -- Версия для чтения. Для игры скачай WorkHelper.lua из релиза.
 -- tools/review.py пропускает только три таблицы рынка и три изображения PNG.
--- SHA-256 полного файла WorkHelper.lua  9d50bdf7e5526f93375dc4630e54e3bc75a50c14516975de85bd0a51fdf9bc1e
+-- SHA-256 полного файла WorkHelper.lua  d13f196186da1bad88ea1f0bb9b9df95a21f498876ffae838e500b9d5be2681d
 
 script_name('Work Helper by FEP mods')
 script_author('FEP mods')
 -- FEP mods | Publisher label: feplab Corporation
 -- При публикации или доработке, пожалуйста, укажи автора FEP mods и ссылку на проект.
 -- https://github.com/segatop123top-sys/WorkHelper
-script_version('4.3.1')
+script_version('4.4.0')
 -- Publisher: insert the permanent HTTPS URL of version.json before distributing.
 local UPDATE_MANIFEST_URL = ''
 -- Configure before publication: 512 hex characters from publisher RSA-2048 public modulus.
@@ -18,7 +18,7 @@ local imguiOk, imgui = pcall(require, 'mimgui')
 local ffiOk, ffi = pcall(require, 'ffi')
 if not imguiOk or not ffiOk then
     local why = not imguiOk and ('mimgui: ' .. tostring(imgui)) or ('ffi: ' .. tostring(ffi))
-    print('[WorkHelper] 4.3.1 startup error: ' .. why)
+    print('[WorkHelper] 4.4.0 startup error: ' .. why)
     function main()
         while not isSampAvailable() do wait(100) end
         local function warn()
@@ -651,6 +651,13 @@ function Config.init(storage)
     t.uiScale = math.max(.85,math.min(1.35,tonumber(d.uiScale) or 1))
     if t.uiScale ~= t.uiScale then t.uiScale=1 end
     t.hudDetails = d.hudDetails ~= false
+    t.driveOn=d.driveOn==true
+    t.driveSkin=math.max(1,number(d.driveSkin,3) or 1)
+    t.drivePaint=math.max(1,number(d.drivePaint,4) or 1)
+    t.driveSize=math.max(75,number(d.driveSize,130) or 100)
+    t.drivePos=math.max(1,number(d.drivePos,4) or 1)
+    t.driveOpacity=math.max(130,number(d.driveOpacity,255) or 230)
+    t.shiftCard=d.shiftCard==true
     t.watch = {}
     if type(d.watch)=='table' then
         local count=0
@@ -2573,7 +2580,7 @@ local function rpScenesUI()
     local found={}
     local function scan(list,g)
         for i,sc in ipairs(list) do
-            if (not P.sceneOnly or RP.star(sc,g)) and (query=='' or P.matches(casefold(sc.name..' '..(g and RP_PACKS[g].name or 'Мои сцены')),query)) then
+            if (not P.sceneOnly or RP.star(sc,g)) and (query=='' or P.sceneMatches(sc,g,query)) then
                 found[#found+1]={sc,g,i}
             end
         end
@@ -3017,6 +3024,7 @@ for _, row in ipairs(ruleLabels) do
 end
 local function settings()
     heading('Настройки', 'Интерфейс и автоматический учёт')
+    if button('Спидометр и HUD##settingsDrive',-1) then UI.pro.open('Спидометр');return end
     UI.pro.viewSettings()
     accent('Оформление / масштаб')
     for i,r in ipairs({{'dusk','Закат'},{'arizona','Arizona'},{'blue','Ocean'},{'orange','Ember'},{'emerald','Jade'},{'violet','Aurora'}}) do
@@ -3790,6 +3798,7 @@ do
     end
     function P.basic()
         Config.set('motion',0);Config.set('classic',true);Config.set('pictures',false)
+        Config.set('driveOn',false);Config.set('shiftCard',false);P.drive.reset();P.drive.hidden=nil
         Config.set('uiScale',1);Config.set('compact',false)
         V.fx.states={};V.fx.first=true
         P.open('Настройки')
@@ -3862,8 +3871,9 @@ do
             end,v[1]..'  '..v[2])
         end
     end
-    P.names={['Объявления']='AutoAd',['ARZ Market']='Каталог',['Онлайн-лавки']='Лавки',['Торговый центр']='Планы',['Быстрый старт']='Помощь',['Дальнобойщик']='Дальнобой',['Организации']='Отыгровки',['История смен']='Смены',['Мои сцены']='Мои сцены'}
+    P.names={['Поиск в чате']='Чат',['Объявления']='AutoAd',['ARZ Market']='Каталог',['Онлайн-лавки']='Лавки',['Торговый центр']='Планы',['Быстрый старт']='Помощь',['Дальнобойщик']='Дальнобой',['Организации']='Отыгровки',['История смен']='Смены',['Мои сцены']='Мои сцены'}
     P.decor={
+        ['Спидометр']={'market',0x69f3db,'Стиль и HUD'},['Поиск в чате']={'rp',0x84baff,'Ник и сообщения'},
         ['Организации']={'rp',0xffaf7f,'Сцены и команды'},['ДМЦ']={'med',0xff8eaa,'Приём по ID'},['Расценки']={'price',0x6adebb,'Услуги и счета'},
         ['ARZ Market']={'shop',0xa8a3ff,'Поиск по ID'},['Онлайн-лавки']={'market',0x79ceff,'Сравнение цен'},['Задачи']={'notes',0xffca71,'Дела и таймеры'},
         ['Мои сцены']={'studio',0xff9d87,'Редактор RP'},['Цели цен']={'target',0x98baff,'Пороги и история'},['Калькулятор']={'price',0x85e2a2,'Расчёт сделки'},
@@ -3884,6 +3894,10 @@ do
             P.resetScroll=true
         end
         if UI.placingMini then finishMiniPlacement() end
+        if P.findChat then
+            if page=='Поиск в чате' then P.findChat.refresh()
+            elseif P.findChat.loaded then P.findChat.clear() end
+        end
         UI.dashboard.page=page;UI.medOpen[0]=false;UI.showMain[0]=true;UI.status=''
     end
     function P.toScene(p,s)
@@ -3917,6 +3931,577 @@ do
         local alt=P.swap(q)
         return alt~=q and UI.match(key,alt)
     end
+    -- Opening a match only navigates to its screen. Never dispatch a chat command from a search result.
+    do
+        local aliases={
+            ['Спидометр']='hud drive speed скорость прибор транспорт автомобиль вид машина whspeed whclean',
+            ['Поиск в чате']='слова фраза переписка сообщение ник история чат whchat',
+            ['Настройки']='whstyle whsafe темы цвет оформление интерфейс масштаб управление горячие клавиши',
+            ['ДМЦ']='whmed whhm whfast пациент лечение врач приём дмц больница медицина',
+            ['О проекте']='whabout whsupport поддержка донаты автор fep mods platega',
+            ['Организации']='whrp whstop whpause whnext фракции отыгровка пауза',
+            ['Мои сцены']='whstudio редактор свои сценарии шаблоны',
+            ['Объявления']='whad whadstop autoad реклама радио',
+            ['ARZ Market']='whmarket рынок архив предметы',
+            ['Онлайн-лавки']='whlive рынок скупка продажа лавки',
+            ['Торговый центр']='whtrade торговля планы',
+            ['Цели цен']='whwatch цена уведомления',
+            ['Расценки']='whprice цены услуги прайс',
+            ['Журнал']='whcash whlog расходы выплаты',
+            ['Статистика']='whstats аналитика',
+            ['История смен']='whshifts',
+            ['Задачи']='whtasks whtimer таймер напоминания',
+            ['Диагностика']='whdiag ошибки проверка',
+            ['Калькулятор']='whcalc',
+            ['Быстрый старт']='whmode whhome whfind команды помощь'
+        }
+        local builtIn={}
+        function P.sceneMatches(sc,g,q)
+            local key=g and builtIn[sc]
+            if not key then
+                key=casefold((g and RP_PACKS[g].name or 'Мои сцены')..' '..sc.name..' '..table.concat(sc.lines,' '))
+                if g then builtIn[sc]=key end
+            end
+            return P.matches(key,q)
+        end
+        function P.pageMatches(r,q)
+            local extra=P.decor[r[1]]
+            local raw=r[1]..' '..(P.names[r[1]] or '')..' '..r[3]..' '..(extra and extra[3] or '')..' '..(aliases[r[1]] or '')
+            return P.matches(casefold(raw),(q:gsub('^/(wh)','%1')))
+        end
+    end
+    -- A snapshot is acquired only when the player opens this page or requests a refresh.
+    -- Nothing from the chat lives in Config or the market and RP indexes.
+    do
+        local F={query=buffer(161),rows={},hits={},pageNo=1,phrase=false,byName=false}
+        P.findChat=F
+        function F.clear()
+            F.rows,F.hits,F.pageNo,F.selected={}, {},1,nil
+            F.key,F.source,F.when,F.loaded=nil,nil,nil,nil
+            F.phrase,F.byName=false,false
+            F.tokens,F.focus={},nil
+            P.swapKey,P.swapped=nil,nil
+            write(F.query,'')
+        end
+        local function plain(v)
+            if type(v)~='string' or #v>1024 then return '' end
+            return trim((fromGame(clean(v)):gsub('%c',' '):gsub('\194\160',' '):gsub(' +',' ')))
+        end
+        local function add(id,raw,prefix)
+            local body,name=plain(raw),plain(prefix)
+            if body=='' and name=='' then return end
+            local full=name..(name~='' and body~='' and ' ' or '')..body
+            F.rows[#F.rows+1]={id=id,name=name,body=body,full=full,key=casefold(full),speaker=casefold(name)}
+        end
+        function F.refresh()
+            F.rows,F.hits,F.pageNo,F.selected={}, {},1,nil
+            F.loaded,F.when,F.key=true,os.date('%H:%M:%S',clock()),nil
+            F.source='chat'
+            local errors=0
+            if type(sampGetChatString)=='function' and isSampAvailable() then
+                for i=99,0,-1 do
+                    local ok,raw,prefix=pcall(sampGetChatString,i)
+                    if ok then add(i,raw,prefix)
+                    else errors=errors+1;if errors>=3 then break end end
+                end
+            else errors=1 end
+            if #F.rows==0 and (errors>0 or #P.chat>0) then
+                F.source='events'
+                for i=#P.chat,1,-1 do add(i,P.chat[i].text,'') end
+            elseif errors>0 then F.source='partial' end
+            F.filter()
+        end
+        local function words(q,phrase)
+            local out={}
+            if q=='' then return out end
+            local function append(s)
+                local a=P.swap(s)
+                out[#out+1]={s,a~=s and a or nil}
+            end
+            if phrase then append(q) else for w in q:gmatch('%S+') do append(w) end end
+            return out
+        end
+        local function matches(key,tokens)
+            for _,p in ipairs(tokens) do
+                if not has(key,p[1]) and not (p[2] and has(key,p[2])) then return false end
+            end
+            return true
+        end
+        function F.filter()
+            local q=casefold(plain(value(F.query)))
+            local key=q..'\0'..tostring(F.phrase)..tostring(F.byName)..tostring(Config.data.layoutFix)
+            if F.key~=key then
+                F.hits,F.tokens,F.key,F.pageNo,F.selected={},words(q,F.phrase),key,1,nil
+                for _,r in ipairs(F.rows) do
+                    if (not F.byName or r.name~='') and matches(F.byName and r.speaker or r.key,F.tokens) then
+                        F.hits[#F.hits+1]=r
+                    end
+                end
+            end
+            return F.hits
+        end
+        function F.command(arg)
+            local q=plain(arg)
+            P.open('Поиск в чате')
+            F.byName,F.phrase=false,false
+            write(F.query,#q<F.query.size and q or '')
+            if #q>=F.query.size then UI.status='Запрос слишком длинный. Введи несколько слов в поле поиска.' end
+            F.focus=q==''
+            F.filter()
+        end
+        function F.copy(r)
+            local ok,res=false,false
+            if type(imgui.SetClipboardText)=='function' then ok,res=pcall(imgui.SetClipboardText,r.full)
+            elseif type(setClipboardText)=='function' then ok,res=pcall(setClipboardText,toGame(r.full)) end
+            UI.status=ok and res~=false and 'Строка скопирована.' or 'Буфер обмена недоступен.'
+        end
+        -- Russian upper/lower-case pairs and ё/е have the same UTF-8 byte length.
+        -- Never treat search terms as Lua patterns or pass messages as ImGui labels.
+        local function highlight(c,s,y,maxW,base)
+            local key=casefold(s)
+            local font=15
+            local factor=font/math.max(1,imgui.GetFontSize())
+            local pos=1
+            while pos<=#s do
+                local lo,hi
+                for _,pair in ipairs(F.tokens) do
+                    for _,term in ipairs(pair) do
+                        local a,b=key:find(term,pos,true)
+                        if a and (not lo or a<lo or a==lo and b>hi) then lo,hi=a,b end
+                    end
+                end
+                if not lo then break end
+                local left=imgui.CalcTextSize(s:sub(1,lo-1)).x*factor
+                if left>=maxW-9 then break end
+                local right=math.min(maxW,imgui.CalcTextSize(s:sub(1,hi)).x*factor)
+                rect(c,14+left,y-2,right-left+2,20,V.mix(c.card,c.accent,.35),4)
+                pos=hi+1
+            end
+            text(c,15,y,font,base,s,maxW)
+        end
+        local function result(r)
+            local chosen=r==F.selected
+            local id='chat-row-'..r.id
+            if V.tile(id,-1,r.name~='' and 57 or 40,function(c)
+                local active=chosen and .17 or .08*c.hot
+                rect(c,0,0,c.w,c.h,V.mix(c.card,c.accent,active),10)
+                if chosen then rect(c,1,9,3,c.h-18,c.accent,1.5) end
+                if r.name~='' then highlight(c,r.name,8,c.w-54,c.accent) end
+                highlight(c,r.body,r.name~='' and 31 or 12,c.w-54,ink)
+                local x,y=c.w-21,c.h/2
+                local delta=chosen and -2.5 or 2.5
+                path(c,x,y,{-5,-delta,0,delta,5,-delta},fog,1.7)
+            end,'Строка '..r.id..'##chatRow'..r.id) then
+                F.selected=not chosen and r or nil
+            end
+            if not V.enabled() or r==F.selected then wrapped(r.full) end
+            if r==F.selected and button('Копировать строку##chatCopy') then F.copy(r) end
+        end
+        function F.page()
+            local s=Config.data.uiScale
+            local w=imgui.GetContentRegionAvail().x
+            local wide=w>475*s
+            if not F.loaded then F.refresh() end
+            if F.focus and imgui.SetKeyboardFocusHere then imgui.SetKeyboardFocusHere(0) end
+            F.focus=false
+            imgui.SetNextItemWidth(wide and w-230*s-18 or -1)
+            if imgui.InputTextWithHint then
+                imgui.InputTextWithHint('##chatWords','Ник или слова из сообщения',F.query.data,F.query.size)
+            else input('##chatWords',F.query) end
+            if wide then imgui.SameLine() end
+            if button('Обновить##chat',110*s) then F.refresh() end
+            imgui.SameLine()
+            if button('Сбросить##chat',120*s) then write(F.query,'');F.phrase=false;F.byName=false;F.focus=true end
+            if UI.choice('Все слова##chat',not F.phrase) then F.phrase=false end
+            imgui.SameLine()
+            if UI.choice('Фраза##chat',F.phrase) then F.phrase=true end
+            if wide then imgui.SameLine() end
+            if UI.choice('По автору##chat',F.byName) then F.byName=not F.byName end
+            if F.byName then muted('Фильтр по автору ищет в отдельном поле имени. В системных строках оно часто пустое.') end
+            if F.source=='events' then muted('Буфер чата недоступен. Показаны только недавние сообщения о работе из диагностики.')
+            elseif F.source=='partial' then muted('Клиент вернул только часть строк.')
+            else muted('Снимок на '..(F.when or '—')..'   /   до 100 строк   /   нажми на строку, чтобы раскрыть её.') end
+            local hits=F.filter()
+            F.pageNo=UI.pager('chatPages',F.pageNo,#hits,6)
+            if #F.rows==0 then muted('В буфере нет строк. Обнови после новых сообщений. Веб-чат лаунчера может быть недоступен.')
+            elseif #hits==0 then muted('Совпадений нет. Попробуй меньше слов или отключи фильтр по автору.') end
+            for i=(F.pageNo-1)*6+1,math.min(#hits,F.pageNo*6) do result(hits[i]) end
+            muted('Снимок удаляется при закрытии. Текст в чат не отправляется.')
+        end
+    end
+    -- Local instruments. No textdraw manipulation or changes to the game.
+    do
+        local D={speed=0,km=0,elapsed=0}
+        P.drive=D
+        local skins={{'Дуга',306,150},{'Лента',300,106},{'Мини',174,68}}
+        local paints={{'Лагуна',0x69f3db,0x68b4ff},{'Закат',0xffc482,0xff796d},{'Сирень',0xd1a6ff,0x889aff},{'Лёд',0xf3f7ff,0x9ec2ef}}
+        local locations={'Снизу','Справа','Выше справа','Сверху'}
+        local function colors(d)
+            local p=paints[d.drivePaint]
+            return color(p[2]),color(p[3])
+        end
+        local function plate(c,w,h,tint,shade,opacity)
+            local r=h<80 and 17 or 22
+            rect(c,1,3,w-2,h-3,color(0x040810,math.floor(opacity*.4)),r)
+            rect(c,0,0,w,h-3,V.fade(tint,opacity/880),r)
+            rect(c,1,1,w-2,h-5,color(0x0c111c,opacity),r-1)
+            rect(c,16,0,30,2,tint,1)
+            rect(c,49,0,9,2,shade,1)
+        end
+        -- Hand-drawn slanted outline digits stay crisp when the UI font is small.
+        local strokes={
+            [0]={{5,0,18,0,22,4,22,36,18,40,4,40,0,36,0,4,5,0}},
+            {{4,7,13,0,16,0,16,40}},
+            {{0,6,0,4,4,0,18,0,22,4,22,14,18,18,4,22,0,26,0,40,22,40}},
+            {{0,0,18,0,22,4,22,15,17,20,22,25,22,36,18,40,0,40},{7,20,17,20}},
+            {{4,0,0,24,0,26,24,26},{18,8,18,40}},
+            {{22,0,1,0,1,18,18,18,22,22,22,36,18,40,0,40}},
+            {{21,0,5,0,0,5,0,36,4,40,18,40,22,36,22,22,18,18,0,18}},
+            {{0,0,22,0,22,4,6,40}},
+            {{4,0,18,0,22,4,22,15,17,20,5,20,0,15,0,4,4,0},{5,20,0,25,0,36,4,40,18,40,22,36,22,25,17,20}},
+            {{1,40,17,40,22,35,22,4,18,0,4,0,0,4,0,18,4,22,22,22}}
+        }
+        local function figures(c,x,y,k,speed)
+            local s=string.format('%03d',math.min(999,math.max(0,math.floor(speed+.5))))
+            for i=1,3 do
+                local digit=tonumber(s:sub(i,i))
+                local col=i==1 and speed<99.5 and color(0x394252) or i==2 and speed<9.5 and color(0x394252) or ink
+                local x0=x+(i-1)*34*k
+                for _,curve in ipairs(strokes[digit]) do
+                    local px,py
+                    for j=1,#curve,2 do
+                        local a,b=curve[j],curve[j+1]
+                        local xx,yy=x0+(a+(40-b)*.105)*k,y+b*k
+                        if px then line(c,px,py,xx,yy,col,5.3*k) end
+                        dot(c,xx,yy,2.64*k,col,8)
+                        px,py=xx,yy
+                    end
+                end
+            end
+        end
+        local function trip(t)
+            local m=math.floor(t/60)
+            if t<3600 then return string.format('%02d:%02d',m,math.floor(t)%60) end
+            return string.format('%02d:%02d',math.min(99,math.floor(m/60)),m%60)
+        end
+        local function route(c,x,y,col)
+            dot(c,x+2,y+2,2.5,col)
+            line(c,x+3,y+2,x+10,y+2,col,1.8)
+            path(c,x,y,{10,2,12,4,10,7,3,7,1,10,3,12,12,12},col,1.8)
+            dot(c,x+13,y+12,2.5,col)
+        end
+        local function clockFace(c,x,y,col)
+            dot(c,x,y,7.3,col,24)
+            dot(c,x,y,5.5,color(0x111827),24)
+            path(c,x,y,{0,-3.6,0,0,3,1.6},col,1.65)
+        end
+        local function km(n) return string.format('%.1f',math.min(n,9999.9)):gsub('%.',',')..' км' end
+        local function track(c,x,y,width,n,h,ratio,tint,shade)
+            local step=width/n
+            for i=1,n do
+                local amount=math.max(0,math.min(1,ratio*n-i+1))
+                local fill=amount>0 and V.mix(tint,shade,(i-1)/(n-1)) or color(0x333e50)
+                if amount>0 and amount<1 then fill=V.mix(color(0x333e50),fill,amount) end
+                rect(c,x+(i-1)*step,y,step-2.6,h,fill,1.4)
+            end
+        end
+        function D.paint(c,speed,kmDone,seconds,d)
+            local mode=d.driveSkin
+            local w,h=skins[mode][2],skins[mode][3]
+            local a,b=colors(d)
+            local opacity=d.driveOpacity
+            local ratio=math.min(1,speed/240)
+            plate(c,w,h,a,b,opacity)
+            if mode==1 then
+                local cx,cy=91,96
+                for i=0,48 do
+                    local part=i/48
+                    local r=math.pi*(.94+1.12*part)
+                    local cs,sn=math.cos(r),math.sin(r)
+                    local inside=i%6==0 and 63 or 68
+                    local lit=ratio>0 and part<=ratio
+                    local stroke=lit and V.mix(a,b,part) or color(0x354153)
+                    line(c,cx+inside*cs,cy+inside*sn,cx+75*cs,cy+75*sn,stroke,i%6==0 and 3.2 or 2.2)
+                end
+                local r=math.pi*(.94+1.12*ratio)
+                local x,y=cx+70*math.cos(r),cy+70*math.sin(r)
+                dot(c,x,y,6,V.fade(a,.22));dot(c,x,y,3.8,ink)
+                figures(c,47,63,.93,speed)
+                text(c,73,109,14,a,'КМ/Ч',nil,true)
+                rect(c,181,23,1,100,color(0x334052))
+                text(c,199,21,13,a,'FEP',nil,true)
+                text(c,231,21,13,fog,'DRIVE',nil,true)
+                route(c,199,51,b)
+                text(c,223,49,16,ink,km(kmDone),77,true)
+                clockFace(c,206,93,b)
+                text(c,223,83,17,ink,trip(seconds),72,true)
+                text(c,199,110,12,fog,seconds<3600 and 'В пути, мин/с' or 'В пути, ч/мин')
+            elseif mode==2 then
+                figures(c,20,19,1.04,speed)
+                text(c,131,44,14,a,'КМ/Ч',nil,true)
+                rect(c,181,18,1,44,color(0x374155))
+                text(c,197,17,13,a,'ПОЕЗДКА',nil,true)
+                text(c,197,36,19,ink,km(kmDone),94,true)
+                track(c,17,76,w-32,32,11,ratio,a,b)
+            else
+                figures(c,15,14,.72,speed)
+                text(c,101,15,12,a,'FEP',nil,true)
+                text(c,101,29,14,ink,'КМ/Ч',nil,true)
+                track(c,15,52,w-28,18,4,ratio,a,b)
+            end
+        end
+        function D.reset()
+            D.car,D.lastTime,D.metres,D.visible,D.speed,D.km,D.elapsed=nil,nil,nil,false,0,0,0
+        end
+        local function readCar()
+            local ped=PLAYER_PED
+            if ped==nil or (type(doesCharExist)=='function' and not doesCharExist(ped)) then return end
+            if not isCharInAnyCar(ped) then return end
+            local car=storeCarCharIsInNoSave(ped)
+            if type(car)~='number' or car<0 or (type(doesVehicleExist)=='function' and not doesVehicleExist(car)) then return end
+            local speed=getCarSpeed(car)
+            if type(speed)~='number' or speed~=speed or math.abs(speed)>277.5 then return end
+            return car,math.abs(speed)
+        end
+        function D.sample(car,ms,t)
+            local kmh=ms*3.6
+            local change=D.car~=car
+            if change then D.reset() end
+            local dt=D.lastTime and (t-D.lastTime)%4294967296/1000 or 0
+            if dt>1 then dt=0;D.lastTime=nil end
+            if dt>0 then
+                D.km=D.km+(D.metres+ms)*dt/2000
+                D.elapsed=D.elapsed+dt
+            end
+            if change or not D.lastTime or Config.data.motion==0 or kmh<.5 then D.speed=kmh
+            elseif dt>0 then D.speed=D.speed+(kmh-D.speed)*(1-math.exp(-dt*17)) end
+            D.visible,D.car,D.lastTime,D.metres=true,car,t,ms
+        end
+        function D.supported()
+            return type(isCharInAnyCar)=='function' and type(storeCarCharIsInNoSave)=='function' and type(getCarSpeed)=='function'
+        end
+        function D.update(spawned)
+            if not Config.data.driveOn or not spawned or D.error then
+                if D.car then D.reset() end
+                return
+            end
+            if not D.supported() or (type(isPauseMenuActive)=='function' and isPauseMenuActive()) then
+                D.visible=false;D.lastTime=nil;return
+            end
+            local ok,car,ms=pcall(readCar)
+            if not ok or not car then
+                if not ok then D.error='Скорость недоступна. Проверь MoonLoader и включи спидометр заново.' end
+                if D.car then D.reset() end
+                return
+            end
+            local t=type(getGameTimer)=='function' and getGameTimer() or nil
+            if type(t)~='number' or t~=t then t=os.clock()*1000 end
+            D.sample(car,ms,t)
+        end
+        function D.box(screen,d,cue)
+            local skin=skins[d.driveSkin]
+            local k=math.min(d.driveSize/100,(screen.x-30)/skin[2],(screen.y-30)/skin[3])
+            if k<=0 then return end
+            local w,h=skin[2]*k,skin[3]*k
+            local side=d.drivePos==2 or d.drivePos==3
+            local x=side and screen.x-w-24 or (screen.x-w)/2
+            local y=screen.y-h-24
+            if d.drivePos==3 then y=y-176 elseif d.drivePos==4 then y=22 end
+            if cue and x<(screen.x+500)/2 and y+h>screen.y-158 then y=screen.y-160-h end
+            if y<0 and cue then return end
+            return math.max(0,x),math.max(0,math.min(y,screen.y-h-2)),w,h,k
+        end
+        function D.show()
+            if D.hidden or D.error or not D.visible or not Config.data.driveOn or UI.showMain[0] or UI.medOpen[0] or UI.placingMini then return false end
+            if type(sampIsDialogActive)=='function' and sampIsDialogActive() then return false end
+            if type(isPauseMenuActive)=='function' and isPauseMenuActive() then return false end
+            return true
+        end
+        function D.render()
+            local d=Config.data
+            local x,y,w,h,k=D.box(imgui.GetIO().DisplaySize,d,RP.active and d.showCue)
+            if not x then return end
+            if not D.window('##FEP-drive',x,y,w,h,k,D.paint,D.speed,D.km,D.elapsed,d) then
+                D.error='Эта версия mimgui не смогла нарисовать прибор. Проверь библиотеку или отключи спидометр.'
+                D.reset()
+            end
+        end
+        function D.window(id,x,y,w,h,k,paint,...)
+            local f=imgui.WindowFlags
+            local flags=f.NoCollapse+f.NoResize+f.NoSavedSettings+f.NoFocusOnAppearing+f.NoInputs+f.NoMove+
+                (f.NoTitleBar or 0)+(f.NoScrollbar or 0)+(f.NoBackground or 0)
+            imgui.SetNextWindowPos(vec(x,y),imgui.Cond.Always)
+            imgui.SetNextWindowSize(vec(w+2,h+2),imgui.Cond.Always)
+            imgui.PushStyleColor(imgui.Col.WindowBg,tone(0,0,0,0))
+            pushFloat(imgui.StyleVar.WindowBorderSize,0)
+            imgui.PushStyleVarVec2(imgui.StyleVar.WindowPadding,vec(0,0))
+            local ok=true
+            if imgui.Begin(id,nil,flags) then
+                local p=imgui.GetWindowPos()
+                if imgui.GetWindowDrawList then
+                    ok=pcall(paint,{x=p.x+1,y=p.y+1,d=imgui.GetWindowDrawList(),s=k},...)
+                else ok=false end
+            end
+            imgui.End()
+            imgui.PopStyleVar(2);imgui.PopStyleColor(1)
+            return ok
+        end
+        -- Mini shift can use the same local palette independently of the speedometer.
+        function D.shift(c,id,d)
+            local a,b=colors(d)
+            plate(c,310,104,a,b,d.driveOpacity)
+            local org=id=='org'
+            local label=org and 'На службе' or JobManager.byId[id].name
+            local elapsed=math.max(0,clock()-(org and Shift.orgSince or Stats.running[id]))
+            local cash=org and os.date('%H:%M',clock()) or formatMoney(Stats.session[id].income-Stats.session[id].expense)
+            dot(c,19,23,4,a)
+            text(c,31,14,15,fog,label,158,true)
+            text(c,206,14,15,a,duration(elapsed),92,true)
+            text(c,15,39,24,ink,cash,187,true)
+            if org then
+                text(c,202,45,13,fog,'Время ПК',88)
+                rect(c,16,76,277,5,V.mix(a,b,.5),3)
+            else
+                local net=Stats.summary()
+                local ratio=math.min(1,math.max(0,net/math.max(1,d.goal)))
+                text(c,201,45,13,fog,'Цель  '..math.floor(ratio*100)..'%',96)
+                track(c,16,76,280,34,8,ratio,a,b)
+            end
+        end
+        function D.shiftWindow(id)
+            local d=Config.data
+            if not (id and d.shiftCard and V.enabled() and not D.cardError) then return false end
+            if id~='org' and not Stats.running[id] then return false end
+            if (type(isPauseMenuActive)=='function' and isPauseMenuActive())
+                or (type(sampIsDialogActive)=='function' and sampIsDialogActive()) then return true end
+            local screen=imgui.GetIO().DisplaySize
+            local k=math.min(1,(screen.x-6)/310,(screen.y-6)/104)
+            if k<=0 then return true end
+            local x=math.max(0,math.min(d.miniX or 25,screen.x-310*k-2))
+            local y=math.max(0,math.min(d.miniY or 240,screen.y-104*k-2))
+            if D.show() then
+                local sx,sy,sw,sh=D.box(screen,d,RP.active and d.showCue)
+                if sx and sx<x+310*k+6 and sx+sw+6>x and sy<y+104*k+6 and sy+sh+6>y then
+                    if sy>104*k+13 then y=sy-104*k-12
+                    elseif sy+sh+104*k+13<screen.y then y=sy+sh+12 else return true end
+                end
+            end
+            if not D.window('##FEP-shift',x,y,k*310,k*104,k,D.shift,id,d) then D.cardError=true end
+            return true
+        end
+        local function row(key,labels)
+            local w=imgui.GetContentRegionAvail().x
+            local cols=(UI.room()<410 and #labels>3) and 2 or #labels
+            local width=math.floor((w-9*(cols-1))/cols)
+            for i,label in ipairs(labels) do
+                if (i-1)%cols~=0 then imgui.SameLine() end
+                local id=key..i
+                local name=type(label)=='table' and label[1] or label
+                local selected=Config.data[key]==i
+                if key=='drivePaint' then
+                    if V.tile(id,width,34,function(c)
+                        local color1,color2=color(label[2]),color(label[3])
+                        rect(c,0,0,c.w,34,selected and color1 or c.card,9)
+                        rect(c,1,1,c.w-2,32,V.mix(c.card,color1,selected and .14 or .06*c.hot),8)
+                        dot(c,18,17,6,color2);dot(c,22,17,6,color1)
+                        text(c,36,9,14,selected and ink or fog,name,c.w-40,true)
+                    end,(selected and '+ ' or '')..name) then Config.set(key,i) end
+                elseif P.segment(id,name,selected,width,32) then Config.set(key,i) end
+            end
+        end
+        local function preview(c)
+            if not V.city(c) then
+                rect(c,0,0,c.w,c.h,color(0x171d34),14)
+                for i=1,16 do
+                    local x=c.w*i/17
+                    rect(c,x,12,1,c.h-24,color(0x263552))
+                end
+            end
+            local d=Config.data
+            local skin=skins[d.driveSkin]
+            local unit=math.min((c.w-26)/skin[2],(c.h-22)/skin[3],d.driveSize/100)
+            local left=c.w>568 and 20 or (c.w-skin[2]*unit)*.5
+            local p=V.pos(c,left,(c.h-skin[3]*unit)*.5)
+            local demo=V.fx.mode==0 and 126 or 126+math.sin(V.fx.time*.8)*29
+            local live=D.visible and d.driveOn
+            D.paint({x=p.x,y=p.y,s=unit*c.s,d=c.d,alpha=c.alpha},live and D.speed or demo,
+                live and D.km or 14.8,live and D.elapsed or 1340,d)
+            if c.w>568 then
+                local a=colors(d)
+                local x=c.w-139
+                rect(c,x,15,122,30,color(0x0d1521,235),15)
+                dot(c,x+15,30,3.8,a)
+                text(c,x+26,22,14,ink,live and 'В поездке' or 'Пример',95,true)
+            end
+        end
+        local function adjust(title,key,lo,hi,step,base,w)
+            local s=Config.data.uiScale
+            if UI.choice('-##'..key,false,34*s,34*s) then Config.set(key,math.max(lo,Config.data[key]-step)) end
+            imgui.SameLine()
+            local percent=math.floor(Config.data[key]*100/(base or hi)+.5)..'%'
+            V.tile(nil,math.max(64,w-68*s-18),34,function(c)
+                local a=colors(Config.data)
+                rect(c,0,0,c.w,34,c.card,8)
+                if c.w>=112 then text(c,10,6,14,ink,title,c.w-65) end
+                text(c,c.w-54,6,14,a,percent,52,true)
+                rect(c,9,26,c.w-18,3,color(0x465063),2)
+                rect(c,9,26,(c.w-18)*(Config.data[key]-lo)/(hi-lo),3,a,2)
+            end,title..'  '..percent)
+            imgui.SameLine()
+            if UI.choice('+##'..key,false,34*s,34*s) then Config.set(key,math.min(hi,Config.data[key]+step)) end
+        end
+        function D.page()
+            local d=Config.data
+            local width=imgui.GetContentRegionAvail().x
+            local s=d.uiScale
+            local wide=width/s>510
+            if UI.choice(d.driveOn and 'Спидометр включён##enableDrive' or 'Включить спидометр##enableDrive',d.driveOn,
+                wide and 228*s or -1,33*s) then
+                Config.set('driveOn',not d.driveOn);D.error=nil;D.hidden=nil
+                if not d.driveOn then D.reset() end
+            end
+            if wide then imgui.SameLine() end
+            if button(D.hidden and 'Показать HUD##clean' or 'Скрыть HUD##clean',wide and 155*s or -1) then D.hide() end
+            if wide then imgui.SameLine() end
+            if button('Сбросить вид##driveReset',-1) then
+                Config.set('driveSkin',1);Config.set('driveSize',100);Config.set('driveOpacity',230)
+                Config.set('drivePos',1);Config.set('drivePaint',1)
+                D.error,D.cardError=nil,nil
+            end
+            if D.error then wrapped(D.error)
+            elseif not D.supported() then muted('MoonLoader не передаёт скорость. Доступен только пример.') end
+            if D.hidden then accent('Все панели WorkHelper скрыты до /whclean.') end
+            row('driveSkin',skins)
+            V.tile(nil,-1,math.max(166,skins[d.driveSkin][3]*d.driveSize/100+24),preview,'Пример: 126 км/ч. Для предпросмотра включи оформление.')
+            row('drivePaint',paints)
+            row('drivePos',locations)
+            local pair=wide and V.enabled()
+            local size=pair and math.floor((width-9)*.5) or width
+            adjust('Размер','driveSize',75,130,5,100,size)
+            if pair then imgui.SameLine() end
+            adjust('Фон','driveOpacity',130,255,25,255,size)
+            check('Компактная карточка смены','shiftCard')
+            if d.shiftCard and not d.mini then
+                if button('Показывать мини-окно смены##showmini') then Config.set('mini',true) end
+            elseif d.shiftCard and not V.enabled() then muted('Для новой карточки нужно полное оформление.') end
+            if D.cardError then muted('Карточка недоступна. Включено обычное мини-окно.') end
+            if d.driveSkin~=3 then muted('При выходе из транспорта поездка сбрасывается. Пробег приблизительный.') end
+            muted('Штатный HUD остаётся. Перед включением сверь правила сервера.')
+        end
+        function D.hide()
+            D.hidden=not D.hidden
+            UI.status=D.hidden and 'Панели WorkHelper скрыты. Вернуть их можно через /whclean.' or 'Панели WorkHelper снова видны.'
+        end
+        function D.command(raw)
+            local q=casefold(trim(fromGame(tostring(raw or ''))))
+            if q=='on' or q=='off' then
+                Config.set('driveOn',q=='on');D.error=nil
+                if q=='on' then D.hidden=nil else D.reset() end
+                return
+            end
+            P.open('Спидометр')
+        end
+    end
     function P.omni(q)
         local found=0
         local function hit(kind,name)
@@ -3927,8 +4512,7 @@ do
         end
         if q:match('^%d+$') and #q<=6 and hit('Лавки','Предмет по ID '..q) then P.pickItem(q,true);return end
         for _,r in ipairs(P.pages) do
-            local extra=P.decor[r[1]]
-            if r[1]~='Главная' and P.matches(casefold(r[1]..' '..(P.names[r[1]] or '')..' '..r[3]..' '..(extra and extra[3] or '')),q) then
+            if r[1]~='Главная' and P.pageMatches(r,q) then
                 if hit('Меню',r[1]) then P.open(r[1]);return end
             end
         end
@@ -3945,23 +4529,44 @@ do
             P.omniScenes={}
             for pi,pack in ipairs(RP_PACKS) do
                 for si,sc in ipairs(pack.scenes) do
-                    if #P.omniScenes<6 and P.matches(casefold(pack.name..' '..sc.name),q) then
-                        P.omniScenes[#P.omniScenes+1]={pi,si,pack.name..'   /   '..sc.name}
+                    if P.sceneMatches(sc,pi,q) then
+                        local snippet
+                        if #P.omniScenes<6 then
+                            for _,lineText in ipairs(sc.lines) do
+                                if P.matches(casefold(lineText),q) then snippet=lineText;break end
+                            end
+                        end
+                        P.omniScenes[#P.omniScenes+1]={pi,si,pack.name..'   /   '..sc.name,snippet}
                     end
                 end
             end
         end
         for _,sc in ipairs(Config.data.privateScenes) do
-            if P.matches(casefold(sc.name),q) and hit('Мои сцены',sc.name) then RP.select(sc);return end
+            if P.sceneMatches(sc,nil,q) and hit('Мои сцены',sc.name) then RP.select(sc);return end
         end
-        for _,sc in ipairs(P.omniScenes) do
-            if hit('RP',sc[3]) then P.toScene(sc[1],sc[2]);return end
+        for i=1,math.min(6,#P.omniScenes) do
+            local sc=P.omniScenes[i]
+            if sc[4] and V.enabled() then
+                found=found+1
+                if V.tile('match-scene-'..i,-1,62,function(c)
+                    rect(c,0,0,c.w,62,V.mix(c.card,c.accent,c.hot*.11),10)
+                    icon(c,12,20,'rp',c.accent)
+                    text(c,46,9,16,ink,sc[3],c.w-61,true)
+                    text(c,46,34,14,fog,sc[4],c.w-61)
+                end,sc[3]) then write(P.search,'');P.toScene(sc[1],sc[2]);return end
+            elseif hit('RP',sc[3]) then P.toScene(sc[1],sc[2]);return end
+        end
+        if #P.omniScenes>6 and button('Показать все сцены##sceneMatches',-1) then
+            P.rpSearch=P.rpSearch or buffer(121)
+            write(P.rpSearch,q);write(P.search,'')
+            P.orgTab=1;P.sceneAll=true;P.sceneOnly=false;RP.detail=false
+            P.open('Организации');return
         end
         local offers=0
         for i,r in ipairs(ORG_PRICE_SECTIONS) do
             for line in Config.data.orgPrices[r.id]:gmatch('[^\r\n]+') do
                 local svc=line:match('^(.-):')
-                if svc and offers<4 and P.matches(casefold(svc),q) then
+                if svc and offers<4 and P.matches(casefold(r.title..' '..svc),q) then
                     offers=offers+1
                     if hit('Услуга',r.title..'    /    '..svc) then
                         P.priceChoice=i;P.pendingService=svc;P.open('Расценки');return
@@ -4019,16 +4624,22 @@ do
         end
         if P.showProfile and name~='' then profileUI() end
         if P.focusSearch and imgui.SetKeyboardFocusHere then imgui.SetKeyboardFocusHere(0);P.focusSearch=false end
-        local sw=math.max(100,width-102*scale-9-(P.wide and 0 or 34*scale+9))
+        local clear=value(P.search)~='' and 39*scale+9 or 0
+        local sw=math.max(60,width-81*scale-9-clear-(P.wide and 0 or 34*scale+9))
         imgui.SetNextItemWidth(sw)
         if imgui.InputTextWithHint then
-            imgui.InputTextWithHint('##all-search','Поиск по меню, сценам, услугам и предметам',P.search.data,P.search.size)
+            imgui.InputTextWithHint('##all-search','Поиск по словам, командам, репликам и предметам',P.search.data,P.search.size)
         else input('##all-search',P.search) end
         imgui.SameLine()
         local q=casefold(value(P.search))
         if q~='' then
-            if button('Сбросить##home',102*scale) then write(P.search,'') end
-        elseif button('Поиск##home',102*scale) then P.focusSearch=true end
+            if button('X##home',39*scale) then write(P.search,'');P.focusSearch=true;return end
+            imgui.SameLine()
+        end
+        if button('Чат##home',81*scale) then
+            local raw=value(P.search);write(P.search,'')
+            P.findChat.command(raw);return
+        end
         if not P.wide then
             imgui.SameLine()
             if button('?##helpCompact',34*scale) then P.open('Быстрый старт') end
@@ -4385,7 +4996,7 @@ do
     end
     function P.diagnostics()
         heading('Диагностика','Состояние модулей, регистрация команд и точные шаблоны выплат')
-        muted('Версия 4.3.1  /  '..(Storage.userProfile and 'Профиль Windows' or 'Папка игры'))
+        muted('Версия 4.4.0  /  '..(Storage.userProfile and 'Профиль Windows' or 'Папка игры'))
         wrapped(fromGame(tostring(Storage.path)))
         if V.failed then wrapped('Упрощённый режим. '..V.failed) end
         if V.imageFault then wrapped('Резервные значки. '..V.imageFault)
@@ -4976,7 +5587,7 @@ do
         local d,err=P.parseUpdate(raw)
         if not d then u.release=nil;u.latest=nil;write(u.link,'');u.status=err;return end
         u.checked=clock();u.latest=d.version
-        if P.versionCompare(d.version,'4.3.1')>0 then
+        if P.versionCompare(d.version,'4.4.0')>0 then
             u.release=d;write(u.link,d.url);u.status='Вышла новая версия: '..d.version
             if u.notified~=d.version then
                 u.notified=d.version
@@ -4985,7 +5596,7 @@ do
             end
         else
             u.release=nil;write(u.link,'')
-            u.status=P.versionCompare(d.version,'4.3.1')==0 and 'Установлена актуальная версия.' or 'Установленная версия новее опубликованной.'
+            u.status=P.versionCompare(d.version,'4.4.0')==0 and 'Установлена актуальная версия.' or 'Установленная версия новее опубликованной.'
         end
     end
     function P.updateStart()
@@ -5032,12 +5643,12 @@ do
         local u=P.update
         heading('Обновления','FEP mods')
         if #RELEASE_RSA_MODULUS~=512 then
-            accent('Установлена версия 4.3.1')
+            accent('Установлена версия 4.4.0')
             wrapped('Закрой игру и запусти установщик новой версии. Он проверит папку, сохранит копию прежнего скрипта и перенесёт настройки.')
             muted('Автоматическая проверка выключена. Ключ издателя для этой сборки не задан.')
             return
         end
-        accent('Установлено: 4.3.1')
+        accent('Установлено: 4.4.0')
         muted('Издатель: feplab Corporation')
         wrapped(#RELEASE_RSA_MODULUS==512 and 'Обновления: проверка RSA / SHA-256.' or 'Ключ издателя не настроен. Сетевые обновления отключены.')
         muted('Опубликовано: '..(u.latest or '—'))
@@ -5076,6 +5687,8 @@ do
             {'Личные сцены','Собери до 12 реплик и проверь подстановки. /whpause ставит на паузу и продолжает. /whstop отменяет запуск.','Мои сцены'},
             {'Цены лавок','/whlive 554 открывает выбор. После ручной загрузки задай свой порог покупки или продажи. /whwatch открывает историю.','Цели цен'},
             {'Таймер','/whtimer 15 Вернуться в офис напомнит локально через 15 минут. Созданные дела сохраняются.','Задачи'},
+            {'Скорость и панели','/whspeed открывает три варианта прибора. /whclean скрывает и возвращает панели WorkHelper.','Спидометр'},
+            {'Поиск в чате','/whchat такси оплата ищет слова в последних строках чата. Нажми «Обновить», чтобы получить новые сообщения.','Поиск в чате'},
             {'Поиск и команды','/wh текст — поиск по разделам, услугам и RP. /whmarket название — каталог. /whlive ID — подготовить сравнение лавок. /whprice услуга — прайс.','Главная'},
             {'Расходы и цель','В разделе работы можно внести расходы. Отменить ошибочную операцию текущей сессии можно через /whlog. Пример суммы 1,5кк означает 1 500 000.','Журнал'},
             {'1. Работа','Открой такси или дальнобой, начни смену. Поддерживаемые выплаты записываются из чата. Если выплата не распознана, внеси её вручную.','Таксист'},
@@ -6447,7 +7060,7 @@ do
             UI.status=ok and opened and 'Страница открыта в браузере.' or 'Не удалось открыть браузер. Скопируй ссылку.'
         end
         function P.about()
-            heading('О проекте','WorkHelper ULTRA   /   4.3.1')
+            heading('О проекте','WorkHelper ULTRA   /   4.4.0')
             accent('Автор проекта — FEP mods')
             wrapped('Если делишься хелпером, публикуешь сборку или дорабатываешь код, пожалуйста, укажи FEP mods и ссылку на проект. Спасибо за уважение к работе автора!')
             muted(repo)
@@ -6471,8 +7084,8 @@ do
         {'ARZ Market',marketUI,'ТОРГОВЛЯ'},{'Онлайн-лавки',P.liveUI,'ТОРГОВЛЯ'},{'Цели цен',P.watchPage,'ТОРГОВЛЯ'},
         {'Торговый центр',P.marketTools,'ТОРГОВЛЯ'},{'Калькулятор',UI.tradeCalculator,'ТОРГОВЛЯ'},{'Объявления',P.ads.page,'ТОРГОВЛЯ'},
         {'Организации',organizationUI,'RP'},{'Мои сцены',RP.studio,'RP'},{'Расценки',organizationPricesUI,'RP'},{'ДМЦ',P.medPage,'RP'},
-        {'Статистика',P.analytics,'УЧЁТ'},{'Журнал',UI.journal,'УЧЁТ'},{'Задачи',P.tasksUI,'УЧЁТ'},
-        {'Настройки',settings,'СИСТЕМА'},{'Диагностика',P.diagnostics,'СИСТЕМА'},{'Обновления',P.updateUI,'СИСТЕМА'},{'О проекте',P.about,'СИСТЕМА'}
+        {'Статистика',P.analytics,'УЧЁТ'},{'Журнал',UI.journal,'УЧЁТ'},{'Задачи',P.tasksUI,'УЧЁТ'},{'Поиск в чате',P.findChat.page,'УЧЁТ'},
+        {'Настройки',settings,'СИСТЕМА'},{'Спидометр',P.drive.page,'СИСТЕМА'},{'Диагностика',P.diagnostics,'СИСТЕМА'},{'Обновления',P.updateUI,'СИСТЕМА'},{'О проекте',P.about,'СИСТЕМА'}
     }
     P.groups={{'Главная','ОБЗОР','Главная','home'},{'Организации','RP','Организации','rp'},{'Рынок','ТОРГОВЛЯ','ARZ Market','market'},
         {'Работа','РАБОТА','Таксист','work'},{'Учёт','УЧЁТ','Статистика','chart'},{'Настройки','СИСТЕМА','Настройки','settings'}}
@@ -6505,8 +7118,8 @@ do
             if logo then imgui.Image(P.logo,vec(43*s,43*s));imgui.SameLine() end
             V.tile(nil,w-(logo and (43*s+9) or 0),48,function(c)
                 text(c,0,1,18,ink,'WorkHelper',c.w,true)
-                text(c,1,25,13,c.accent,'ULTRA   4.3.1',c.w,true)
-            end,'WorkHelper\nULTRA 4.3.1')
+                text(c,1,25,13,c.accent,'ULTRA   4.4.0',c.w,true)
+            end,'WorkHelper\nULTRA 4.4.0')
             imgui.Spacing()
             local idx=1
             for i,g in ipairs(P.groups) do if P.valid[UI.dashboard.page][3]==g[2] then idx=i;break end end
@@ -6648,7 +7261,7 @@ do
     function P.homeCommand(args)
         local q=trim(fromGame(tostring(args or '')))
         P.open('Главная')
-        write(P.search,#q<=120 and q or '')
+        write(P.search,#q<=120 and q or '');P.focusSearch=q==''
         P.resetScroll=true
     end
     function P.priceCommand(args)
@@ -6700,6 +7313,7 @@ imgui.OnInitialize(function()
 end)
 local mainFrame = imgui.OnFrame(function()
     local visible=isReady() and (UI.showMain[0] or UI.medOpen[0])
+    if UI.pro.findChat.loaded and (not visible or not UI.showMain[0] or UI.medOpen[0] or UI.dashboard.page~='Поиск в чате') then UI.pro.findChat.clear() end
     if not visible then UI.pro.art.fx.first=true;UI.pro.fast.typing=nil end
     return visible
 end,function()
@@ -6728,7 +7342,7 @@ end,function()
         imgui.SetNextWindowSize(vec(math.min(1100,mw),math.min(728,mh)),imgui.Cond.FirstUseEver)
         imgui.SetNextWindowSizeConstraints(vec(math.min(mw,660),math.min(mh,390)),vec(mw,mh))
         imgui.SetNextWindowPos(vec(screen.x*.5,screen.y*.5),imgui.Cond.FirstUseEver,vec(.5,.5))
-        if imgui.Begin('WorkHelper ULTRA     /     FEP mods     /     4.3.1###workhelper-ultra',UI.showMain) then
+        if imgui.Begin('WorkHelper ULTRA     /     FEP mods     /     4.4.0###workhelper-ultra',UI.showMain) then
             UI.pro.draw()
         end
         imgui.End()
@@ -6741,9 +7355,10 @@ local miniFrame
 miniFrame = imgui.OnFrame(function()
     miniFrame.HideCursor = not UI.placingMini
     miniFrame.LockPlayer = UI.placingMini
-    return isReady() and Config.data.mini and miniJob() ~= nil and not UI.showMain[0] and not UI.medOpen[0]
+    return isReady() and (not UI.pro.drive.hidden or UI.placingMini) and Config.data.mini and miniJob() ~= nil and not UI.showMain[0] and not UI.medOpen[0]
 end,function()
     local placing = UI.placingMini
+    if not placing and UI.pro.drive.shiftWindow(miniJob()) then return end
     withStyle(function()
         local w,h = 328, (Config.data.hudDetails and 198 or 121) + (placing and 46 or 0)
         local display=imgui.GetIO().DisplaySize
@@ -6795,9 +7410,14 @@ end)
 miniFrame.HideCursor = true
 do
     local cue=imgui.OnFrame(function()
-        return isReady() and Config.data.showCue and RP.active~=nil and not UI.showMain[0] and not UI.medOpen[0] and not UI.placingMini
+        return isReady() and not UI.pro.drive.hidden and Config.data.showCue and RP.active~=nil and not UI.showMain[0] and not UI.medOpen[0] and not UI.placingMini
     end,function() withStyle(UI.pro.cue) end)
     cue.HideCursor=true;cue.LockPlayer=false
+end
+
+do
+    local hud=imgui.OnFrame(function() return isReady() and UI.pro.drive.show() end,UI.pro.drive.render)
+    hud.HideCursor=true;hud.LockPlayer=false
 end
 
 local function readSkillLines(text)
@@ -6818,6 +7438,8 @@ local function installEvents()
         end
     end
     local function endSession()
+        UI.pro.drive.reset();UI.pro.findChat.clear();UI.pro.chat={}
+        if UI.dashboard.page=='Поиск в чате' then UI.dashboard.page='Главная';UI.showMain[0]=false end
         for _,m in ipairs(JobManager.modules) do if Stats.running[m.id] then Stats.setRunning(m.id,false) end end
         Profile.data,Profile.requested,lastMarketDialog=nil,nil,nil
         UI.pendingChat,UI.pendingPatient,UI.pendingStats=nil,nil,nil
@@ -6895,6 +7517,8 @@ function main()
     while not isSampLoaded() do wait(100) end
     while not isSampAvailable() do wait(100) end
     local commands = {
+        {'whspeed',UI.pro.drive.command},{'whclean',UI.pro.drive.hide},
+        {'whchat',UI.pro.findChat.command},{'whfind',UI.pro.homeCommand},
         {'whfast',UI.pro.fast.command},{'whad',UI.pro.ads.command},{'whmed',UI.pro.clinic.command},{'whmode',UI.pro.modeCommand},
         {'whadstop',function() UI.pro.ads.stop('AutoAd остановлен.') end},
         {'whabout',function() UI.pro.open('О проекте') end},{'whsupport',function() UI.pro.open('О проекте') end},
@@ -6932,8 +7556,8 @@ function main()
         local ok,found=pcall(sampIsChatCommandDefined,'autoad')
         UI.pro.otherAds=ok and found or false
     end
-    print('[WorkHelper] 4.3.1 initialized. Menu: /wh; hospital: /whfast [ID]')
-    pcall(sampAddChatMessage,toGame('[FEP] WorkHelper ULTRA 4.3.1  |  /wh   /whad   /whmed   /whfast   '..UI.pro.fast.label()),0x52DACA)
+    print('[WorkHelper] 4.4.0 initialized. Menu: /wh; hospital: /whfast [ID]')
+    pcall(sampAddChatMessage,toGame('[FEP] WorkHelper 4.4.0  |  /wh   /whspeed   /whchat   /whfast   '..UI.pro.fast.label()),0x52DACA)
     local ok, lib = pcall(require,'samp.events')
     if not ok or type(lib)~='table' then ok,lib=pcall(require,'lib.samp.events') end
     if ok and type(lib) == 'table' then
@@ -6987,6 +7611,9 @@ function main()
         if spawned then UI.pro.daily(clock()) end
         UI.pro.updateTick(clock(),spawned)
         UI.pro.fast.tick(spawned)
+        local okHud=pcall(UI.pro.drive.update,spawned)
+        if not okHud then UI.pro.drive.reset();UI.pro.drive.error='Нет данных от транспорта. Включи спидометр заново.' end
+        if UI.pro.findChat.loaded and (not connected or not UI.showMain[0] or UI.medOpen[0]) then UI.pro.findChat.clear() end
         RP.tick(connected,spawned)
         UI.pro.ads.tick(connected,spawned)
         if not spawned and (wasSpawned or UI.medOpen[0]) then

@@ -711,6 +711,150 @@ do
     commands.whhome('');draw();eq(v.fx.enter<1,true)
 end
 
+-- 4.4.0. No external chat, vehicle state, file or server access is allowed in these paths.
+do
+    local F,D,d=P.findChat,P.drive,C.data
+    local oldChat,oldCopy,savedBank,oldSend=sampGetChatString,mock.SetClipboardText,P.chat,sampSendChat
+    local sent,copies,calls=0,{},0
+    local function hit(k) click=k;draw();eq(click,nil,k) end
+    sampSendChat=function() sent=sent+1 end
+    mock.SetClipboardText=function(s) copies[#copies+1]=s end
+    local entries={
+        [99]={'{FF9933}Новый груз   у мэрии!','{CCDDFFFF}Max_West [5]'},
+        [98]={'ГРУЗ на складе, забрать сейчас.','[Работа]'},
+        [97]={'Новая ёлка. Цена 100% и [50].','Alex_Hill'},
+        [96]={'Ищу Max_West ##tag в городе','[Объявления]'},
+        [95]={'/whadstop',nil},[94]={'Одинаковая строка','[Тест]'},[93]={'Одинаковая строка','[Тест]'},
+        [0]={'Старая строка.','[Работа]'}
+    }
+    sampGetChatString=function(k)
+        assert(k>=0 and k<=99)
+        calls=calls+1
+        local v=entries[k]
+        if v then return T.to(v[1]),v[2] and T.to(v[2]) or nil,-1,-1 end
+        return nil
+    end
+    eq(d.driveOn,false);eq(d.driveSize,100);eq(d.driveOpacity,230)
+    eq(d.shiftCard,false);eq(d.driveSkin,1);eq(d.drivePaint,1);eq(d.drivePos,1)
+    commands.whfind(T.to('проверяет связь'));draw();eq(calls,0,'search does not read chat')
+    eq(P.omniScenes[1][3],'Общие   /   Начало смены');eq(P.omniScenes[1][4],T.pack[1].scenes[2].lines[1])
+    hit('##match-scene-1');eq(U.dashboard.page,'Организации');eq(T.rp.active,nil)
+    eq(P.pageMatches(P.valid['Спидометр'],'/whspeed'),true)
+    eq(P.pageMatches(P.valid['Поиск в чате'],'сообщение ник'),true)
+    eq(P.sceneMatches({name='Проба',lines={'/do Необычная строчка.'}},nil,'строчка проба'),true)
+    commands.whfind(T.to('груз'));draw();eq(calls,0)
+    hit('Чат##home');draw();eq(calls,100);eq(#F.hits,2);eq(U.dashboard.page,'Поиск в чате')
+    eq(F.hits[1].full,'Max_West [5] Новый груз у мэрии!');eq(F.rows[8].id,0)
+    draw();eq(calls,100,'no background reads')
+    hit('##chat-row-99');eq(F.selected,F.rows[1]);hit('Копировать строку##chatCopy')
+    eq(copies[1],F.rows[1].full);eq(#copies,1)
+    local function find(q,count)
+        T.write(F.query,q);eq(#F.filter(),count,q);draw();eq(P.art.failed,nil)
+    end
+    find('НОВЫЙ  MAX_WESt',1);find('работа забрать',1);find('грУз новый',1)
+    hit('Фраза##chat');eq(#F.hits,0);find('НОВЫЙ ГРУЗ',1)
+    hit('Все слова##chat');find('MAX_WEST',2);hit('По автору##chat');eq(#F.hits,1)
+    find('ГРУЗ',0);hit('Сбросить##chat');eq(#F.hits,8)
+    find('Елка',1);find('100% [50]',1);find('##tag',1);find('.*',0);find('%',1)
+    find('одинаковая',2);find('uhep',2);find('max uhep',1)
+    d.layoutFix=false;find('uhep',0);d.layoutFix=true
+    find('/whadstop',1);hit('##chat-row-95');eq(sent,0)
+    local function noChatData(data)
+        for k,v in pairs(data) do
+            if type(v)=='table' then noChatData(v)
+            elseif type(v)=='string' then assert(not v:find('Новый груз у мэрии',1,true) and not v:find('##tag',1,true)) end
+        end
+    end
+    noChatData(d)
+    entries[99]={'Новая строка','Другой_Ник'};find('мэрии',1)
+    hit('Обновить##chat');eq(#F.hits,0);eq(calls,200)
+    for k=0,99 do entries[k]={'Оплата '..k,'Тест'} end
+    commands.whchat(T.to('оплата'));eq(#F.hits,100);draw()
+    hit('>##chatPages');eq(F.pageNo,2);find('оплата 99',1);eq(F.pageNo,1)
+    commands.wh('');eq(frames[1].cond(),false);eq(#F.rows,0);eq(#F.hits,0);eq(#F.tokens,0);eq(T.value(F.query),'')
+    commands.wh('');draw();eq(#F.rows,100)
+    P.open('Задачи');eq(#F.rows,0)
+    sampGetChatString=nil;P.chat={{text='Клиент оплатил 1000'}}
+    commands.whchat('');draw();eq(F.source,'events');eq(#F.rows,1)
+    sampGetChatString=function() error('temporarily unavailable') end
+    commands.whchat('');draw();eq(F.source,'events')
+    sampGetChatString=function()return '','' end;P.chat={}
+    commands.whchat('');draw();eq(#F.rows,0)
+    commands.whspeed('');draw();eq(U.dashboard.page,'Спидометр');eq(F.loaded,nil)
+    P.chat,sampGetChatString,mock.SetClipboardText=savedBank,oldChat,oldCopy
+    -- Vehicle API stubs are read-only and intentionally unavailable at startup.
+    local speed,car,ms=10,8,5000
+    local moving=true
+    PLAYER_PED=123
+    isCharInAnyCar=function(p) assert(p==PLAYER_PED);return moving end
+    storeCarCharIsInNoSave=function(p) assert(p==PLAYER_PED and moving);return car end
+    getCarSpeed=function(i) assert(i==car);return speed end
+    getGameTimer=function() return ms end
+    doesVehicleExist=yes
+    D.update(true);eq(D.visible,false)
+    commands.whspeed('on');eq(d.driveOn,true)
+    D.update(true);eq(D.speed,36);eq(D.km,0);eq(D.visible,true);eq(frames[4].cond(),false,'hidden in menu')
+    U.showMain[0]=false;U.medOpen[0]=false
+    eq(frames[4].HideCursor,true);eq(frames[4].LockPlayer,false)
+    draw(4);eq(D.error,nil)
+    ms=5500;D.update(true);eq(D.km,.005);eq(D.elapsed,.5)
+    ms=6000;D.update(true);eq(D.km,.01);eq(D.elapsed,1)
+    speed=0;ms=6250;D.update(true);eq(D.speed,0);eq(D.km,.01125)
+    speed=10;ms=6266;D.update(true);assert(D.speed>0 and D.speed<36)
+    isPauseMenuActive=yes;D.update(true);eq(frames[4].cond(),false);local km=D.km
+    isPauseMenuActive=no;ms=30000;D.update(true);eq(D.km,km)
+    sampIsDialogActive=yes;eq(frames[4].cond(),false);sampIsDialogActive=no
+    commands.whclean();eq(frames[4].cond(),false);commands.whclean();draw(4)
+    car=9;D.update(true);eq(D.km,0);eq(D.elapsed,0)
+    D.sample(10,10,4294967196);D.sample(10,10,100);eq(D.elapsed,.2)
+    D.sample(10,10,18000);eq(D.elapsed,.2,'exclude long frame gaps')
+    for skin=1,3 do
+        d.driveSkin=skin
+        for hue=1,4 do
+            d.drivePaint=hue;D.speed=({0,79,213,999})[hue]
+            draw(4);eq(D.error,nil)
+            for pos=1,4 do
+                d.drivePos=pos
+                for _,res in ipairs({vec(640,360),vec(800,600),vec(1920,1080),vec(3840,2160)}) do
+                    local x,y,w,h,k=D.box(res,d,true)
+                    assert(x and y and k>0 and x>=0 and y>=0 and x+w<=res.x and y+h<=res.y)
+                    assert(y+h<=res.y-158 or x>=(res.x+500)/2)
+                end
+            end
+        end
+    end
+    d.driveSize=130;d.drivePos=1;d.driveSkin=1
+    eq(D.box(vec(320,210),d,true),nil)
+    moving=false;D.update(true);eq(D.visible,false);eq(D.km,0)
+    moving=true;speed=0/0;D.update(true);eq(D.visible,false)
+    speed=math.huge;D.update(true);eq(D.visible,false)
+    speed=10;doesVehicleExist=no;D.update(true);eq(D.visible,false)
+    doesVehicleExist=yes;D.update(true);eq(D.visible,true)
+    D.update(false);eq(D.visible,false)
+    D.update(true)
+    local tmpList=mock.GetWindowDrawList
+    mock.GetWindowDrawList=function() return {} end;draw(4);eq(type(D.error),'string')
+    eq(frames[4].cond(),false);eq(P.art.failed,nil);mock.GetWindowDrawList=tmpList
+    commands.whspeed('on');D.update(true);draw(4);eq(D.error,nil)
+    commands.whspeed('');draw();hit('Сбросить вид##driveReset')
+    hit('##driveSkin2');hit('##drivePaint2');hit('##drivePos4');hit('+##driveSize')
+    eq(d.driveSkin,2);eq(d.drivePaint,2);eq(d.drivePos,4);eq(d.driveSize,105)
+    d.shiftCard=true
+    local oldSince=S.running.taxi;S.running.taxi=now-10
+    eq(D.shiftWindow('taxi'),true);eq(D.cardError,nil);S.running.taxi=oldSince
+    eq(T.storage.save(C),true)
+    local loaded=boot().cfg.data
+    eq(loaded.driveSkin,2);eq(loaded.driveOn,true);eq(loaded.drivePaint,2)
+    eq(loaded.drivePos,4);eq(loaded.driveSize,105);eq(loaded.shiftCard,true)
+    hit('Сбросить вид##driveReset');commands.whspeed('off')
+    eq(d.driveOn,false);eq(D.visible,false);d.shiftCard=false
+    eq(sent,0,'no outgoing chat or commands');eq(#copies,1)
+    isCharInAnyCar,storeCarCharIsInNoSave,getCarSpeed,PLAYER_PED,getGameTimer,doesVehicleExist=nil,nil,nil,nil,nil,nil
+    sampSendChat=oldSend
+    commands.whhome('');draw()
+end
+
+
 -- 4.2 module integration. Chat is a local stub, not a game session.
 do
     local ads,h,med,run=P.ads,P.clinic,T.med,T.rp

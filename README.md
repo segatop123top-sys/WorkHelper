@@ -10,7 +10,7 @@
   <a href="https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.2/FEP-Mobile-1.0-beta.2.apk"><img src="docs/mobile.svg" width="47%" alt="Скачать FEP Mobile для Android 9+ — APK, бета"></a>
 </p>
 
-**[PC · WorkHelper ULTRA](https://github.com/segatop123top-sys/WorkHelper/releases/latest)** работает в игре через MoonLoader и mimgui. Открой меню командой `/wh`.
+**[PC · WorkHelper ULTRA 4.4.0](https://github.com/segatop123top-sys/WorkHelper/releases/latest)** работает в игре через MoonLoader и mimgui. Открой меню командой `/wh`.
 
 [Установщик EXE](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe) · [Архив ZIP](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.zip) · [Файл Lua](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.lua) · [SHA-256 для ПК](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/SHA256SUMS.txt)
 
@@ -47,6 +47,27 @@
   <sub>Демонстрация 4.2.0 в тестовой среде. Имена и цены в примере условные.</sub>
 </p>
 
+## Новое на ПК · 4.4.0
+
+![Дуга, Лента, Мини и компактная карточка смены](docs/gauges.png)
+
+**`/whspeed`** открывает предпросмотр. Выбери стиль и нажми «Включить спидометр». Сядь в транспорт и закрой меню. Масштаб, палитра, положение и прозрачность фона сохраняются. `/whclean` временно скрывает панели WorkHelper и возвращает их при повторном вводе.
+
+**`/whchat груз склад`** находит строки, где встречаются оба слова. «Фраза» учитывает порядок слов. «По автору» ищет в поле имени. Нажми на результат, чтобы раскрыть текст и скопировать строку. Кнопка «Обновить» заново читает до 100 строк чата SA-MP. Снимок удаляется при закрытии. Если игровой веб-чат недоступен, может отображаться только журнал выплат из диагностики.
+
+**`/wh проверяет связь`** находит отыгровку по тексту. Так же можно искать команды и разделы. Поиск ничего не отправляет.
+
+<details>
+<summary><b>Посмотреть настройки и пример поиска</b></summary>
+
+![Предпросмотр спидометра](docs/drive.png)
+
+![Пример поиска по слову «груз»](docs/chat.png)
+
+Экраны отрисованы на тестовых данных. Спидометр выключен по умолчанию и не меняет штатный интерфейс. Настройки сервера могут влиять на показания скорости. Перед использованием сверь [правила Arizona RP](https://forum.arizona-rp.com/threads/9452103/). Отдельного согласования с администрацией нет.
+
+</details>
+
 ## Быстрый приём в больнице
 
 **Alt + M** или `/whfast` открывает мини-меню. Если знаешь ID заранее, введи `/whfast 42`. Вверху появятся имя игрока и ID. Проверь их перед началом приёма.
@@ -66,7 +87,7 @@
 
 ## Три режима в одном окне
 
-**4.3.1 — пробная сборка.** Введи `/wh` и выбери режим в верхней строке. Перед обновлением сохрани свой `WorkHelper.json`. Путь покажет `/whdiag`. [Скачать предыдущую версию 4.3.0](https://github.com/segatop123top-sys/WorkHelper/releases/tag/v4.3.0)
+**Версия 4.4.0 для ПК.** Введи `/wh` и выбери режим в верхней строке. Перед обновлением сохрани свой `WorkHelper.json`. Путь покажет `/whdiag`. [Скачать предыдущую версию 4.3.1](https://github.com/segatop123top-sys/WorkHelper/releases/tag/v4.3.1)
 
 | Режим | Быстрый вход | Что доступно |
 | --- | --- | --- |
@@ -130,14 +151,16 @@ Get-FileHash .\WorkHelper.lua -Algorithm SHA256
 | Поиск игры, включая один системный диск | [Выбор папки](src/setup.c#L269-L309) |
 | Запрос прав при отказе Windows в записи | [Подтверждение и отмена](src/setup.c#L377-L404) |
 | Замена прошлой версии и резервные копии | [Подготовка файлов](src/setup.c#L504-L601) |
+| Чтение и фильтрация чата | [Снимок в памяти](docs/WorkHelper.lua.txt#L3978-L4059) |
+| Расчёт скорости и отрисовка | [Поездка и панель](docs/WorkHelper.lua.txt#L4256-L4349) |
 | Путь к настройкам и локальному профилю | [Хранение данных](docs/WorkHelper.lua.txt#L149-L224) |
-| Отправка реплик и команда остановки | [Отыгровки](docs/WorkHelper.lua.txt#L2250-L2290) · [Команды](docs/WorkHelper.lua.txt#L6894-L6918) |
-| Импорт шаблонов и управление сериями | [Импорт](docs/WorkHelper.lua.txt#L5152-L5175) · [Таймер](docs/WorkHelper.lua.txt#L5176-L5236) |
-| Перенос цен и поиск игроков в больнице | [Сравнение и отмена](docs/WorkHelper.lua.txt#L5418-L5464) · [Игроки рядом](docs/WorkHelper.lua.txt#L5470-L5497) |
-| Горячая клавиша и RP в мини-меню | [Клавиши](docs/WorkHelper.lua.txt#L5865-L5893) · [Реплики, паузы и команды](docs/WorkHelper.lua.txt#L6017-L6110) |
-| Загрузка цен по ID сервера и предмета | [Запрос к ArizonaMarket.fun](docs/WorkHelper.lua.txt#L4713-L4735) |
-| Страница автора и ссылки | [О проекте](docs/WorkHelper.lua.txt#L6423-L6464) |
-| Проверка обновлений, отключённая в 4.3.1 | [Условия запуска](docs/WorkHelper.lua.txt#L4991-L5001) |
+| Отправка реплик и команда остановки | [Отыгровки](docs/WorkHelper.lua.txt#L2257-L2297) · [Команды](docs/WorkHelper.lua.txt#L7516-L7542) |
+| Импорт шаблонов и управление сериями | [Импорт](docs/WorkHelper.lua.txt#L5765-L5788) · [Таймер](docs/WorkHelper.lua.txt#L5789-L5849) |
+| Перенос цен и поиск игроков в больнице | [Сравнение и отмена](docs/WorkHelper.lua.txt#L6031-L6077) · [Игроки рядом](docs/WorkHelper.lua.txt#L6083-L6110) |
+| Горячая клавиша и RP в мини-меню | [Клавиши](docs/WorkHelper.lua.txt#L6478-L6506) · [Реплики, паузы и команды](docs/WorkHelper.lua.txt#L6630-L6723) |
+| Загрузка цен по ID сервера и предмета | [Запрос к ArizonaMarket.fun](docs/WorkHelper.lua.txt#L5324-L5346) |
+| Страница автора и ссылки | [О проекте](docs/WorkHelper.lua.txt#L7036-L7077) |
+| Проверка обновлений, отключённая в 4.4.0 | [Условия запуска](docs/WorkHelper.lua.txt#L5602-L5612) |
 
 [Версия для чтения](docs/WorkHelper.lua.txt) пропускает строки трёх таблиц рынка и байты трёх PNG. [Проверка](tools/review.py) заново создаёт эту версию из полного скрипта и сравнивает каждый байт. В первых строках указан SHA-256 полного файла. Для установки используй только `WorkHelper.lua`.
 
@@ -146,12 +169,12 @@ Get-FileHash .\WorkHelper.lua -Algorithm SHA256
 <details>
 <summary><b>Собрать установщик самостоятельно</b></summary>
 
-Скачай исходники нужного тега и открой корень проекта в Ubuntu 24.04 x64. Для 4.3.1 выполни следующие команды.
+Скачай исходники нужного тега и открой корень проекта в Ubuntu 24.04 x64. Для 4.4.0 выполни следующие команды.
 
 ```bash
 sudo apt-get update
 sudo apt-get install gcc binutils binutils-mingw-w64-x86-64 python3 luajit liblua5.4-0
-python3 tools/release.py --tag v4.3.1
+python3 tools/release.py --tag v4.4.0
 (cd dist && sha256sum --check SHA256SUMS.txt)
 ```
 
@@ -163,6 +186,9 @@ python3 tools/release.py --tag v4.3.1
 
 | Задача | Команда | Что можно сделать |
 | --- | --- | --- |
+| Приборы | `/whspeed` | Включи спидометр, настрой вид и карточку смены. |
+| Чат | `/whchat` | Ищи по фразе, автору и словам. |
+| Хелпер | `/whfind` | Найди команду, сцену или услугу. |
 | Автор и поддержка | `/whabout` или `/whsupport` | Скопируй подпись автора или открой [страницу проекта](SUPPORT.md). |
 | Отыгровки | `/whstudio` | Собери сцену, проверь реплики и добавь её в избранное. |
 | Расценки | `/whprice` | Укажи свои тарифы для 17 организаций и подготовь счёт. |
