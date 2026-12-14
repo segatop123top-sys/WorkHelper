@@ -7,23 +7,27 @@
 <p align="center">
   <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe"><img src="docs/pc.svg" width="47%" alt="Скачать WorkHelper ULTRA для PC — Windows x64, EXE"></a>
   &nbsp;
-  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/FEP-Mobile-1.0-beta.apk"><img src="docs/mobile.svg" width="47%" alt="Скачать FEP Mobile для Android 9+ — APK, бета"></a>
+  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.2/FEP-Mobile-1.0-beta.2.apk"><img src="docs/mobile.svg" width="47%" alt="Скачать FEP Mobile для Android 9+ — APK, бета"></a>
 </p>
 
 **[PC · WorkHelper ULTRA](https://github.com/segatop123top-sys/WorkHelper/releases/latest)** работает в игре через MoonLoader и mimgui. Открой меню командой `/wh`.
 
 [Установщик EXE](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe) · [Архив ZIP](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.zip) · [Файл Lua](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.lua) · [SHA-256 для ПК](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/SHA256SUMS.txt)
 
-**[Mobile · FEP Mobile 1.0 Beta 1](https://github.com/segatop123top-sys/WorkHelper/releases/tag/mobile-v1.0.0-beta.1)** — отдельное приложение для Android. Подготовь RP-сцену, найди предмет в архиве цен или посчитай заработок за смену. Приложение не устанавливает Lua и не отправляет сообщения в игровой чат.
+**[Mobile · FEP Mobile 1.0 Beta 2](https://github.com/segatop123top-sys/WorkHelper/releases/tag/mobile-v1.0.0-beta.2)** показывает подсказки поверх Arizona Online на Android. Нажми **«В игру»**, выбери сцену и интервал от 4 до 15 секунд, затем нажми **«Панель и Arizona»**. Кнопка **«Старт»** включает смену реплик по таймеру. Скопируй нужную строку, вставь её в чат и отправь вручную. Изменять игровой клиент или устанавливать Lua на телефон не требуется.
 
-[Скачать APK](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/FEP-Mobile-1.0-beta.apk) · [HTML без установки](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/FEP-Mobile.html) · [ZIP с исходниками](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/FEP-Mobile-1.0-beta.zip) · [Инструкция и код](mobile/) · [SHA-256 для Android](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/SHA256SUMS.txt)
+[Скачать APK](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.2/FEP-Mobile-1.0-beta.2.apk) · [HTML без установки](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.2/FEP-Mobile.html) · [ZIP с исходниками](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.2/FEP-Mobile-1.0-beta.2.zip) · [Инструкция и код](mobile/) · [SHA-256 для Android](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.2/SHA256SUMS.txt)
 
 <details>
 <summary><b>Посмотреть FEP Mobile на телефоне</b></summary>
 
-![Главная, рынок и редактор сцен в мобильном приложении](mobile/FEP-Mobile-Preview.png)
+![Главная страница, выбор сцены и запуск панели FEP Mobile](mobile/FEP-Mobile-Preview.png)
 
-**Для Android 9+** с актуальным WebView. Проверены подпись APK и интерфейс в браузерном движке на шести размерах экрана. Запуск на Android пока не проверен. Перед обновлением сохрани профиль через **Настройки → Экспорт JSON**. У беты одноразовая подпись, поэтому может понадобиться переустановка.
+**Для Android 9+** с актуальным WebView. Для плавающей панели разреши FEP Mobile β2 показ поверх приложений. Вернись и повтори запуск. Если лаунчер не найден, открой его вручную. Панель можно перетаскивать за заголовок. После игры закрой её кнопкой ×. В HTML плавающего окна нет.
+
+У Beta 2 отдельный идентификатор и тестовая подпись. В Beta 1 выбери **Настройки → Экспорт JSON**, затем в Beta 2 нажми **Импорт** и вставь сохранённый текст. [Проверка в эмуляторе Android 15](https://github.com/segatop123top-sys/WorkHelper/actions/runs/49252233995) прошла без игрового клиента. На конкретных устройствах игра или система могут скрывать сторонние окна.
+
+[Пошаговая инструкция](mobile/RELEASE.md) · [Предыдущая бета](https://github.com/segatop123top-sys/WorkHelper/releases/tag/mobile-v1.0.0-beta.1)
 
 </details>
 
@@ -31,7 +35,7 @@
 
 **Автор WorkHelper и FEP Mobile — FEP mods.** Если делишься хелпером, выкладываешь свою сборку или дорабатываешь код, пожалуйста, укажи автора и [ссылку на проект](https://github.com/segatop123top-sys/WorkHelper). Это просьба в знак уважения к работе автора.
 
-**Все функции бесплатны.** [Поддержка разработки](SUPPORT.md) полностью добровольная. Донаты не дают преимуществ. В WorkHelper открой `/whabout` или `/whsupport`, чтобы скопировать подпись или перейти на страницу поддержки. В FEP Mobile этот раздел находится в настройках новой версии.
+**Все функции бесплатны.** [Поддержка разработки](SUPPORT.md) полностью добровольная. Донаты не дают преимуществ. В WorkHelper открой `/whabout` или `/whsupport`, чтобы скопировать подпись или перейти на страницу поддержки. В FEP Mobile открой настройки или прокрути главную страницу вниз.
 
 ## WorkHelper ULTRA для ПК
 
