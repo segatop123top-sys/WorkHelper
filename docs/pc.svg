@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="140" viewBox="0 0 560 140" role="img" aria-labelledby="name">
+  <title id="name">Скачать WorkHelper ULTRA для ПК, Windows x64, EXE</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.8">
+      <stop stop-color="#ffc190"/><stop offset="1" stop-color="#ff925d"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="558" height="138" rx="26" fill="url(#sky)"/>
+  <g fill="#291a30" font-family="Inter, Arial, sans-serif">
+    <text x="116" y="65" font-size="44" font-weight="750">PC · EXE</text>
+    <text x="118" y="106" font-size="30" font-weight="550">Windows x64</text>
+  </g>
+  <g fill="none" stroke="#291a30" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="32" y="44" width="62" height="42" rx="6"/>
+    <path d="M63 87v12m-16 0h32M473 74l18 18 18-18m-18 17V48m-25 55h50"/>
+  </g>
+</svg>

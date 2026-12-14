@@ -2,19 +2,34 @@
   <img src="docs/cover.png" width="100%" alt="WorkHelper ULTRA от FEP mods — отыгровки, рынок и учёт смен для Arizona RP">
 </p>
 
-<p align="center">
-  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe"><img src="docs/setup.png" width="31%" alt="Скачать установщик для Windows x64"></a>
-  &nbsp;
-  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.zip"><img src="docs/zip.png" width="25%" alt="Скачать полный архив ZIP"></a>
-  &nbsp;
-  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.lua"><img src="docs/lua.png" width="24%" alt="Скачать только WorkHelper.lua"></a>
-</p>
+<h2 align="center">PC и Mobile · Выбери платформу</h2>
 
 <p align="center">
-  <strong>Windows x64</strong> &nbsp;·&nbsp; MoonLoader &nbsp;·&nbsp; mimgui<br>
-  <a href="docs/WorkHelper.lua.txt">Читать код Lua</a> &nbsp;·&nbsp; <a href="src/setup.c">Код установщика</a> &nbsp;·&nbsp;
-  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/SHA256SUMS.txt">Проверить SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/segatop123top-sys/WorkHelper/releases">Все версии</a> &nbsp;·&nbsp; <a href="CHANGELOG.md">Что нового</a>
+  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe"><img src="docs/pc.svg" width="47%" alt="Скачать WorkHelper ULTRA для PC — Windows x64, EXE"></a>
+  &nbsp;
+  <a href="https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/FEP-Mobile-1.0-beta.apk"><img src="docs/mobile.svg" width="47%" alt="Скачать FEP Mobile для Android 9+ — APK, бета"></a>
 </p>
+
+**[PC · WorkHelper ULTRA](https://github.com/segatop123top-sys/WorkHelper/releases/latest)** работает в игре через MoonLoader и mimgui. Открой меню командой `/wh`.
+
+[Установщик EXE](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe) · [Архив ZIP](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.zip) · [Файл Lua](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.lua) · [SHA-256 для ПК](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/SHA256SUMS.txt)
+
+**[Mobile · FEP Mobile 1.0 Beta 1](https://github.com/segatop123top-sys/WorkHelper/releases/tag/mobile-v1.0.0-beta.1)** — отдельное приложение для Android. Подготовь RP-сцену, найди предмет в архиве цен или посчитай заработок за смену. Приложение не устанавливает Lua и не отправляет сообщения в игровой чат.
+
+[Скачать APK](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/FEP-Mobile-1.0-beta.apk) · [HTML без установки](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/FEP-Mobile.html) · [ZIP с исходниками](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/FEP-Mobile-1.0-beta.zip) · [Инструкция и код](mobile/) · [SHA-256 для Android](https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.1/SHA256SUMS.txt)
+
+<details>
+<summary><b>Посмотреть FEP Mobile на телефоне</b></summary>
+
+![Главная, рынок и редактор сцен в мобильном приложении](mobile/FEP-Mobile-Preview.png)
+
+**Для Android 9+** с актуальным WebView. Проверены подпись APK и интерфейс в браузерном движке на шести размерах экрана. Запуск на Android пока не проверен. Перед обновлением сохрани профиль через **Настройки → Экспорт JSON**. У беты одноразовая подпись, поэтому может понадобиться переустановка.
+
+</details>
+
+## WorkHelper ULTRA для ПК
+
+[Читать код Lua](docs/WorkHelper.lua.txt) · [Код установщика](src/setup.c) · [Все версии](https://github.com/segatop123top-sys/WorkHelper/releases) · [Что нового](CHANGELOG.md)
 
 <p align="center">
   <a href="docs/main.png"><img src="docs/menu.gif" width="100%" alt="WorkHelper 4.2.0 — переключение между главной, редактором объявлений и приёмом в больнице"></a>
@@ -70,7 +85,7 @@
 
 </details>
 
-## Первый запуск
+## Первый запуск на ПК
 
 1. Установи **MoonLoader** и **mimgui**. Для автоматического учёта по событиям сервера понадобится **SAMP.Lua**.
 2. Запусти установщик и проверь найденную папку `moonloader`. Перед заменой он сохранит предыдущую версию. В `Program Files` Windows может попросить подтверждение прав.
@@ -78,9 +93,9 @@
 
 Установщик без цифровой подписи. Для ручной установки сохрани старый скрипт отдельно и скопируй только `WorkHelper.lua` в `moonloader`. Устанавливать оба варианта не нужно.
 
-## Как проверить сборку
+## Как проверить сборку для ПК
 
-[GitHub Actions](https://github.com/segatop123top-sys/WorkHelper/actions/workflows/release.yml) собирает установщик из исходников и проверяет, что в EXE встроена точная копия [WorkHelper.lua](WorkHelper.lua). У каждого [релиза](https://github.com/segatop123top-sys/WorkHelper/releases) есть ссылка на исходный коммит, журнал проверок и контрольные суммы.
+[GitHub Actions](https://github.com/segatop123top-sys/WorkHelper/actions/workflows/release.yml) собирает установщик из исходников и проверяет, что в EXE встроена точная копия [WorkHelper.lua](WorkHelper.lua). У каждого [релиза для ПК](https://github.com/segatop123top-sys/WorkHelper/releases) есть ссылка на исходный коммит, журнал проверок и контрольные суммы.
 
 <details>
 <summary><b>Проверить скачанный файл без запуска EXE</b></summary>
