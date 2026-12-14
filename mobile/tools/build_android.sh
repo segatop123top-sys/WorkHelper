@@ -16,7 +16,7 @@ cp build/index.html "$out/assets/"
 cp ui/logo.png "$out/res/drawable-nodpi/fep.png"
 "$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest android/AndroidManifest.xml -A "$out/assets" -o "$out/base.apk" "$out/res.zip"
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar" -d "$out/classes" android/*.java
+javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$out/classes" android/*.java
 "$tools/d8" --min-api 28 --lib "$jar" --output "$out/dex" "$out"/classes/com/fepmods/mobile/beta2/*.class
 zip -q -j -0 "$out/base.apk" "$out/dex/classes.dex"
 "$tools/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"

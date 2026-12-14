@@ -6,6 +6,7 @@ export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/c
 export ANDROID_SERIAL=emulator-5554
 image='system-images;android-35;google_apis;x86_64'
 if [[ ! -w /dev/kvm ]]; then
+  command -v setfacl >/dev/null || sudo apt-get install -y --no-install-recommends acl
   sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 fi
 sdkmanager "$image" >build/sdk.log

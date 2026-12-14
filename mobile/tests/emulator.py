@@ -7,7 +7,7 @@ def adb(*args,check=True):
  return subprocess.run(['adb',*args],capture_output=True,check=check,timeout=32).stdout.decode(errors="replace").strip()
 assert adb("shell","getprop","ro.kernel.qemu")=="1"
 def xml():
- adb("shell","uiautomator","dump","/sdcard/fep.xml",check=False)
+ adb("shell","uiautomator","dump","--windows","/sdcard/fep.xml",check=False)
  return adb('exec-out','cat','/sdcard/fep.xml',check=False)
 def find(label,tap=True):
  for retry in range(5):
