@@ -13,6 +13,13 @@
   <a href="https://github.com/segatop123top-sys/WorkHelper/stargazers"><img alt="Звёзды на GitHub" src="https://img.shields.io/github/stars/segatop123top-sys/WorkHelper?style=flat&amp;color=ffc163&amp;label=%D0%97%D0%B2%D1%91%D0%B7%D0%B4%D1%8B"></a>
 </p>
 
+<p align="center">
+  <strong><a href="https://segatop123top-sys.github.io/WorkHelper/">Сайт WorkHelper</a></strong> ·
+  <a href="https://segatop123top-sys.github.io/WorkHelper/#features">Снимки интерфейса</a> ·
+  <a href="https://segatop123top-sys.github.io/WorkHelper/#install">Установка</a> ·
+  <a href="https://segatop123top-sys.github.io/WorkHelper/#faq">Частые вопросы</a>
+</p>
+
 <h2 align="center">Скачать для ПК или Android · PC / Mobile</h2>
 
 <p align="center">

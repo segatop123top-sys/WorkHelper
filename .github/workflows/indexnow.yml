@@ -1,0 +1,74 @@
+name: Сайт · IndexNow
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/index.html'
+      - 'docs/60d05380fd5482a06e384d8e7be484ce.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workhelper-indexnow
+  cancel-in-progress: true
+
+jobs:
+  notify:
+    if: github.repository == 'segatop123top-sys/WorkHelper' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Дождаться новой версии на GitHub Pages и отправить адрес Яндексу
+        id: index
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+
+          host = 'segatop123top-sys.github.io'
+          url = 'https://' + host + '/WorkHelper/'
+          # Public proof file scoped to this Pages directory, as required by IndexNow.
+          proof = Path('docs/60d05380fd5482a06e384d8e7be484ce.txt')
+          key = proof.read_text().strip()
+          assert re.fullmatch('[a-f0-9]{32}', key) and key == proof.stem
+          location = url + proof.name
+          expected = Path('docs/index.html').read_bytes()
+
+          def live(address):
+              with urlopen(address + '?v=' + os.environ['GITHUB_SHA'], timeout=8) as response:
+                  return response.read()
+
+          deadline = time.monotonic() + 210
+          while time.monotonic() < deadline:
+              try:
+                  if live(url) == expected and live(location).strip() == key.encode():
+                      break
+              except OSError as error:
+                  print('Ожидание публикации', error)
+              time.sleep(10)
+          else:
+              raise SystemExit('GitHub Pages ещё не обновился. Адрес не отправлен.')
+
+          body = {'host': host, 'key': key, 'keyLocation': location, 'urlList': [url]}
+          request = Request('https://yandex.com/indexnow', data=json.dumps(body).encode(),
+                            headers={'Content-Type': 'application/json; charset=utf-8'})
+          with urlopen(request, timeout=15) as result:
+              status = result.status
+          if status not in (200, 202):
+              raise SystemExit('IndexNow HTTP ' + str(status))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('status=' + str(status), file=output)
+          PY
+      - name: HTTP 200 · Яндекс принял адрес
+        if: steps.index.outputs.status == '200'
+        run: echo "Яндекс принял URL сайта. Позиция в поиске не гарантирована." >> "$GITHUB_STEP_SUMMARY"
+      - name: HTTP 202 · Яндекс проверяет файл подтверждения
+        if: steps.index.outputs.status == '202'
+        run: echo "Яндекс получил запрос и проверяет файл подтверждения." >> "$GITHUB_STEP_SUMMARY"
