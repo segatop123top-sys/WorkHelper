@@ -27,6 +27,12 @@
 
 </details>
 
+## Автор и поддержка
+
+**Автор WorkHelper и FEP Mobile — FEP mods.** Если делишься хелпером, выкладываешь свою сборку или дорабатываешь код, пожалуйста, укажи автора и [ссылку на проект](https://github.com/segatop123top-sys/WorkHelper). Это просьба в знак уважения к работе автора.
+
+**Все функции бесплатны.** [Поддержка разработки](SUPPORT.md) полностью добровольная. Донаты не дают преимуществ. В WorkHelper открой `/whabout` или `/whsupport`, чтобы скопировать подпись или перейти на страницу поддержки. В FEP Mobile этот раздел находится в настройках новой версии.
+
 ## WorkHelper ULTRA для ПК
 
 [Читать код Lua](docs/WorkHelper.lua.txt) · [Код установщика](src/setup.c) · [Все версии](https://github.com/segatop123top-sys/WorkHelper/releases) · [Что нового](CHANGELOG.md)
@@ -56,7 +62,7 @@
 
 ## Три режима в одном окне
 
-**4.3.0 — пробная сборка.** Введи `/wh` и выбери режим в верхней строке. Перед обновлением сохрани свой `WorkHelper.json`. Путь покажет `/whdiag`. [Скачать предыдущую версию 4.2.0](https://github.com/segatop123top-sys/WorkHelper/releases/tag/v4.2.0)
+**4.3.1 — пробная сборка.** Введи `/wh` и выбери режим в верхней строке. Перед обновлением сохрани свой `WorkHelper.json`. Путь покажет `/whdiag`. [Скачать предыдущую версию 4.3.0](https://github.com/segatop123top-sys/WorkHelper/releases/tag/v4.3.0)
 
 | Режим | Быстрый вход | Что доступно |
 | --- | --- | --- |
@@ -120,13 +126,14 @@ Get-FileHash .\WorkHelper.lua -Algorithm SHA256
 | Поиск игры, включая один системный диск | [Выбор папки](src/setup.c#L269-L309) |
 | Запрос прав при отказе Windows в записи | [Подтверждение и отмена](src/setup.c#L377-L404) |
 | Замена прошлой версии и резервные копии | [Подготовка файлов](src/setup.c#L504-L601) |
-| Путь к настройкам и локальному профилю | [Хранение данных](docs/WorkHelper.lua.txt#L147-L222) |
-| Отправка реплик и команда остановки | [Отыгровки](docs/WorkHelper.lua.txt#L2248-L2288) · [Команды](docs/WorkHelper.lua.txt#L6846-L6869) |
-| Импорт шаблонов и управление сериями | [Импорт](docs/WorkHelper.lua.txt#L5149-L5172) · [Таймер](docs/WorkHelper.lua.txt#L5173-L5233) |
-| Перенос цен и поиск игроков в больнице | [Сравнение и отмена](docs/WorkHelper.lua.txt#L5415-L5461) · [Игроки рядом](docs/WorkHelper.lua.txt#L5467-L5494) |
-| Горячая клавиша и RP в мини-меню | [Клавиши](docs/WorkHelper.lua.txt#L5862-L5890) · [Реплики, паузы и команды](docs/WorkHelper.lua.txt#L6014-L6107) |
-| Загрузка цен по ID сервера и предмета | [Запрос к ArizonaMarket.fun](docs/WorkHelper.lua.txt#L4710-L4732) |
-| Проверка обновлений, отключённая в 4.3.0 | [Условия запуска](docs/WorkHelper.lua.txt#L4988-L4998) |
+| Путь к настройкам и локальному профилю | [Хранение данных](docs/WorkHelper.lua.txt#L149-L224) |
+| Отправка реплик и команда остановки | [Отыгровки](docs/WorkHelper.lua.txt#L2250-L2290) · [Команды](docs/WorkHelper.lua.txt#L6894-L6918) |
+| Импорт шаблонов и управление сериями | [Импорт](docs/WorkHelper.lua.txt#L5152-L5175) · [Таймер](docs/WorkHelper.lua.txt#L5176-L5236) |
+| Перенос цен и поиск игроков в больнице | [Сравнение и отмена](docs/WorkHelper.lua.txt#L5418-L5464) · [Игроки рядом](docs/WorkHelper.lua.txt#L5470-L5497) |
+| Горячая клавиша и RP в мини-меню | [Клавиши](docs/WorkHelper.lua.txt#L5865-L5893) · [Реплики, паузы и команды](docs/WorkHelper.lua.txt#L6017-L6110) |
+| Загрузка цен по ID сервера и предмета | [Запрос к ArizonaMarket.fun](docs/WorkHelper.lua.txt#L4713-L4735) |
+| Страница автора и ссылки | [О проекте](docs/WorkHelper.lua.txt#L6423-L6464) |
+| Проверка обновлений, отключённая в 4.3.1 | [Условия запуска](docs/WorkHelper.lua.txt#L4991-L5001) |
 
 [Версия для чтения](docs/WorkHelper.lua.txt) пропускает строки трёх таблиц рынка и байты трёх PNG. [Проверка](tools/review.py) заново создаёт эту версию из полного скрипта и сравнивает каждый байт. В первых строках указан SHA-256 полного файла. Для установки используй только `WorkHelper.lua`.
 
@@ -135,12 +142,12 @@ Get-FileHash .\WorkHelper.lua -Algorithm SHA256
 <details>
 <summary><b>Собрать установщик самостоятельно</b></summary>
 
-Скачай исходники нужного тега и открой корень проекта в Ubuntu 24.04 x64. Для 4.3.0 выполни следующие команды.
+Скачай исходники нужного тега и открой корень проекта в Ubuntu 24.04 x64. Для 4.3.1 выполни следующие команды.
 
 ```bash
 sudo apt-get update
 sudo apt-get install gcc binutils binutils-mingw-w64-x86-64 python3 luajit liblua5.4-0
-python3 tools/release.py --tag v4.3.0
+python3 tools/release.py --tag v4.3.1
 (cd dist && sha256sum --check SHA256SUMS.txt)
 ```
 
@@ -152,6 +159,7 @@ python3 tools/release.py --tag v4.3.0
 
 | Задача | Команда | Что можно сделать |
 | --- | --- | --- |
+| Автор и поддержка | `/whabout` или `/whsupport` | Скопируй подпись автора или открой [страницу проекта](SUPPORT.md). |
 | Отыгровки | `/whstudio` | Собери сцену, проверь реплики и добавь её в избранное. |
 | Расценки | `/whprice` | Укажи свои тарифы для 17 организаций и подготовь счёт. |
 | Каталог | `/whmarket 554` | Найди предмет по ID или словам среди 10 845 позиций. |

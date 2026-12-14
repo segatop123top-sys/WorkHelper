@@ -9,10 +9,10 @@ command -v git >/dev/null || fail "Установи Git for Windows."
 # Track exactly these files. Never pick up game data, local settings or arbitrary files.
 files=(
  .gitattributes .gitignore .github/workflows/release.yml README.md README_RU.txt
- CHANGELOG.md PUBLISH.cmd WorkHelper.lua
+ CHANGELOG.md PUBLISH.cmd WorkHelper.lua SUPPORT.md tools/New-PlategaSupport.ps1
  art/embed.py art/objects.py art/sky.js art/github.js
  docs/PUBLISH.md docs/WorkHelper.lua.txt docs/cover.png docs/menu.gif docs/main.png docs/quick.png docs/clinic.png docs/ads.png docs/card.png docs/night.png docs/style.png
- docs/setup.png docs/zip.png docs/lua.png
+ docs/setup.png docs/zip.png docs/lua.png docs/pc.svg docs/mobile.svg
  src/BUILD.txt src/build.sh src/imports.def src/mock-win.c src/package.S src/res.S
  src/resources.py src/setup.c src/test_setup.py src/version.py
  tests/luajit.py tests/real_json.py tests/test.lua.txt tools/publish.sh tools/release.py tools/review.py

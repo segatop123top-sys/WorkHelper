@@ -1,11 +1,13 @@
 -- Версия для чтения. Для игры скачай WorkHelper.lua из релиза.
 -- tools/review.py пропускает только три таблицы рынка и три изображения PNG.
--- SHA-256 полного файла WorkHelper.lua  b5e58005f8434c17da39cb20b74cba1afbc542ff44bf5fef7137d39840f0e0b5
+-- SHA-256 полного файла WorkHelper.lua  9d50bdf7e5526f93375dc4630e54e3bc75a50c14516975de85bd0a51fdf9bc1e
 
 script_name('Work Helper by FEP mods')
-script_author('feplab Corporation')
+script_author('FEP mods')
 -- FEP mods | Publisher label: feplab Corporation
-script_version('4.3.0')
+-- При публикации или доработке, пожалуйста, укажи автора FEP mods и ссылку на проект.
+-- https://github.com/segatop123top-sys/WorkHelper
+script_version('4.3.1')
 -- Publisher: insert the permanent HTTPS URL of version.json before distributing.
 local UPDATE_MANIFEST_URL = ''
 -- Configure before publication: 512 hex characters from publisher RSA-2048 public modulus.
@@ -16,7 +18,7 @@ local imguiOk, imgui = pcall(require, 'mimgui')
 local ffiOk, ffi = pcall(require, 'ffi')
 if not imguiOk or not ffiOk then
     local why = not imguiOk and ('mimgui: ' .. tostring(imgui)) or ('ffi: ' .. tostring(ffi))
-    print('[WorkHelper] 4.3.0 startup error: ' .. why)
+    print('[WorkHelper] 4.3.1 startup error: ' .. why)
     function main()
         while not isSampAvailable() do wait(100) end
         local function warn()
@@ -3109,7 +3111,8 @@ local function settings()
     check('Открывать /stats после входа', 'autoStats')
     check('Записывать цены из таблиц ARZ Market', 'captureMarket')
     imgui.Separator()
-    accent('Обновления WorkHelper')
+    accent('WorkHelper   /   FEP mods')
+    if button('Об авторе и поддержке') then UI.pro.open('О проекте') end
     if button('Центр обновлений') then UI.pro.open('Обновления') end
     wrapped('Настройки и данные сохраняются автоматически.')
     if Storage.error then accent(Storage.error) end
@@ -4382,7 +4385,7 @@ do
     end
     function P.diagnostics()
         heading('Диагностика','Состояние модулей, регистрация команд и точные шаблоны выплат')
-        muted('Версия 4.3.0  /  '..(Storage.userProfile and 'Профиль Windows' or 'Папка игры'))
+        muted('Версия 4.3.1  /  '..(Storage.userProfile and 'Профиль Windows' or 'Папка игры'))
         wrapped(fromGame(tostring(Storage.path)))
         if V.failed then wrapped('Упрощённый режим. '..V.failed) end
         if V.imageFault then wrapped('Резервные значки. '..V.imageFault)
@@ -4973,7 +4976,7 @@ do
         local d,err=P.parseUpdate(raw)
         if not d then u.release=nil;u.latest=nil;write(u.link,'');u.status=err;return end
         u.checked=clock();u.latest=d.version
-        if P.versionCompare(d.version,'4.3.0')>0 then
+        if P.versionCompare(d.version,'4.3.1')>0 then
             u.release=d;write(u.link,d.url);u.status='Вышла новая версия: '..d.version
             if u.notified~=d.version then
                 u.notified=d.version
@@ -4982,7 +4985,7 @@ do
             end
         else
             u.release=nil;write(u.link,'')
-            u.status=P.versionCompare(d.version,'4.3.0')==0 and 'Установлена актуальная версия.' or 'Установленная версия новее опубликованной.'
+            u.status=P.versionCompare(d.version,'4.3.1')==0 and 'Установлена актуальная версия.' or 'Установленная версия новее опубликованной.'
         end
     end
     function P.updateStart()
@@ -5029,12 +5032,12 @@ do
         local u=P.update
         heading('Обновления','FEP mods')
         if #RELEASE_RSA_MODULUS~=512 then
-            accent('Установлена версия 4.3.0')
+            accent('Установлена версия 4.3.1')
             wrapped('Закрой игру и запусти установщик новой версии. Он проверит папку, сохранит копию прежнего скрипта и перенесёт настройки.')
             muted('Автоматическая проверка выключена. Ключ издателя для этой сборки не задан.')
             return
         end
-        accent('Установлено: 4.3.0')
+        accent('Установлено: 4.3.1')
         muted('Издатель: feplab Corporation')
         wrapped(#RELEASE_RSA_MODULUS==512 and 'Обновления: проверка RSA / SHA-256.' or 'Ключ издателя не настроен. Сетевые обновления отключены.')
         muted('Опубликовано: '..(u.latest or '—'))
@@ -6416,6 +6419,51 @@ do
         end
     end
 
+    -- No support URLs are accepted from commands, chat messages or saved profiles.
+    do
+        local repo='https://github.com/segatop123top-sys/WorkHelper'
+        local support=repo..'/blob/main/SUPPORT.md'
+        local credit='WorkHelper ULTRA — FEP mods | '..repo
+        local function copyText(s)
+            local success=false
+            if type(imgui.SetClipboardText)=='function' then
+                local ok,v=pcall(imgui.SetClipboardText,s); success=ok and v~=false
+            elseif type(setClipboardText)=='function' then
+                local ok,v=pcall(setClipboardText,toGame(s)); success=ok and v~=false
+            end
+            UI.status=success and 'Скопировано в буфер обмена.' or 'Копирование недоступно. Ссылка указана в меню.'
+        end
+        local function visit(url)
+            if url~=repo and url~=support then return end
+            local ok,opened=pcall(function()
+                if not P.aboutShell then
+                    if not pcall(function() return ffi.C.ShellExecuteA end) then
+                        pcall(ffi.cdef,[[void* __stdcall ShellExecuteA(void*, const char*, const char*, const char*, const char*, int);]])
+                    end
+                    P.aboutShell=ffi.load('shell32')
+                end
+                return tonumber(ffi.cast('intptr_t',P.aboutShell.ShellExecuteA(nil,'open',url,nil,nil,1)))>32
+            end)
+            UI.status=ok and opened and 'Страница открыта в браузере.' or 'Не удалось открыть браузер. Скопируй ссылку.'
+        end
+        function P.about()
+            heading('О проекте','WorkHelper ULTRA   /   4.3.1')
+            accent('Автор проекта — FEP mods')
+            wrapped('Если делишься хелпером, публикуешь сборку или дорабатываешь код, пожалуйста, укажи FEP mods и ссылку на проект. Спасибо за уважение к работе автора!')
+            muted(repo)
+            if button('Скопировать авторство') then copyText(credit) end
+            if button('Исходники на GitHub') then visit(repo) end
+            imgui.Separator()
+            accent('Добровольная поддержка')
+            wrapped('Все функции бесплатны. Если захочешь поддержать разработку, сумму выбираешь сам. Донат не даёт игровых преимуществ и не открывает дополнительных функций.')
+            if button('Поддержать проект') then visit(support) end
+            if button('Скопировать ссылку') then copyText(support) end
+            muted('Откроется страница проекта на GitHub. Никаких списаний из игры.')
+            imgui.Separator()
+            muted('Спасибо MTG MODS за Hospital Helper 4.3, на основе которого подготовлены подробные отыгровки ДМЦ.')
+        end
+    end
+
     P.medPage=P.clinic.page
     P.pages={
         {'Главная',P.quick,'ОБЗОР'},{'Быстрый старт',P.help,'ОБЗОР'},
@@ -6424,7 +6472,7 @@ do
         {'Торговый центр',P.marketTools,'ТОРГОВЛЯ'},{'Калькулятор',UI.tradeCalculator,'ТОРГОВЛЯ'},{'Объявления',P.ads.page,'ТОРГОВЛЯ'},
         {'Организации',organizationUI,'RP'},{'Мои сцены',RP.studio,'RP'},{'Расценки',organizationPricesUI,'RP'},{'ДМЦ',P.medPage,'RP'},
         {'Статистика',P.analytics,'УЧЁТ'},{'Журнал',UI.journal,'УЧЁТ'},{'Задачи',P.tasksUI,'УЧЁТ'},
-        {'Настройки',settings,'СИСТЕМА'},{'Диагностика',P.diagnostics,'СИСТЕМА'},{'Обновления',P.updateUI,'СИСТЕМА'}
+        {'Настройки',settings,'СИСТЕМА'},{'Диагностика',P.diagnostics,'СИСТЕМА'},{'Обновления',P.updateUI,'СИСТЕМА'},{'О проекте',P.about,'СИСТЕМА'}
     }
     P.groups={{'Главная','ОБЗОР','Главная','home'},{'Организации','RP','Организации','rp'},{'Рынок','ТОРГОВЛЯ','ARZ Market','market'},
         {'Работа','РАБОТА','Таксист','work'},{'Учёт','УЧЁТ','Статистика','chart'},{'Настройки','СИСТЕМА','Настройки','settings'}}
@@ -6457,8 +6505,8 @@ do
             if logo then imgui.Image(P.logo,vec(43*s,43*s));imgui.SameLine() end
             V.tile(nil,w-(logo and (43*s+9) or 0),48,function(c)
                 text(c,0,1,18,ink,'WorkHelper',c.w,true)
-                text(c,1,25,13,c.accent,'ULTRA   4.2',c.w,true)
-            end,'WorkHelper\nULTRA 4.2')
+                text(c,1,25,13,c.accent,'ULTRA   4.3.1',c.w,true)
+            end,'WorkHelper\nULTRA 4.3.1')
             imgui.Spacing()
             local idx=1
             for i,g in ipairs(P.groups) do if P.valid[UI.dashboard.page][3]==g[2] then idx=i;break end end
@@ -6680,7 +6728,7 @@ end,function()
         imgui.SetNextWindowSize(vec(math.min(1100,mw),math.min(728,mh)),imgui.Cond.FirstUseEver)
         imgui.SetNextWindowSizeConstraints(vec(math.min(mw,660),math.min(mh,390)),vec(mw,mh))
         imgui.SetNextWindowPos(vec(screen.x*.5,screen.y*.5),imgui.Cond.FirstUseEver,vec(.5,.5))
-        if imgui.Begin('WorkHelper ULTRA     /     FEP mods     /     4.3.0###workhelper-ultra',UI.showMain) then
+        if imgui.Begin('WorkHelper ULTRA     /     FEP mods     /     4.3.1###workhelper-ultra',UI.showMain) then
             UI.pro.draw()
         end
         imgui.End()
@@ -6849,6 +6897,7 @@ function main()
     local commands = {
         {'whfast',UI.pro.fast.command},{'whad',UI.pro.ads.command},{'whmed',UI.pro.clinic.command},{'whmode',UI.pro.modeCommand},
         {'whadstop',function() UI.pro.ads.stop('AutoAd остановлен.') end},
+        {'whabout',function() UI.pro.open('О проекте') end},{'whsupport',function() UI.pro.open('О проекте') end},
         {'whsafe',UI.pro.basic},{'whstyle',function() UI.pro.open('Настройки');UI.pro.resetScroll=true end},
         {'whstudio',function() UI.pro.open('Мои сцены') end},{'whpause',RP.pause},{'whwatch',function() UI.pro.open('Цели цен') end},
         {'whtimer',UI.pro.timerCommand},{'whcash',UI.pro.cash},{'whshifts',function() UI.pro.open('История смен') end},
@@ -6883,8 +6932,8 @@ function main()
         local ok,found=pcall(sampIsChatCommandDefined,'autoad')
         UI.pro.otherAds=ok and found or false
     end
-    print('[WorkHelper] 4.3.0 initialized. Menu: /wh; hospital: /whfast [ID]')
-    pcall(sampAddChatMessage,toGame('[FEP] WorkHelper ULTRA 4.3.0  |  /wh   /whad   /whmed   /whfast   '..UI.pro.fast.label()),0x52DACA)
+    print('[WorkHelper] 4.3.1 initialized. Menu: /wh; hospital: /whfast [ID]')
+    pcall(sampAddChatMessage,toGame('[FEP] WorkHelper ULTRA 4.3.1  |  /wh   /whad   /whmed   /whfast   '..UI.pro.fast.label()),0x52DACA)
     local ok, lib = pcall(require,'samp.events')
     if not ok or type(lib)~='table' then ok,lib=pcall(require,'lib.samp.events') end
     if ok and type(lib) == 'table' then

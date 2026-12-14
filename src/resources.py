@@ -14,7 +14,7 @@ def info(key,kind=1,value=b'',children=()):
     body=head+value
     for ch in children: body=pad(body)+ch
     return pack('<HHH',len(body),len(value)//(2 if kind else 1),kind)+body[6:]
-words={'FileDescription':'WorkHelper ULTRA - Setup','FileVersion':release,'OriginalFilename':f'WorkHelper-ULTRA-{release}-Setup.exe',
+words={'CompanyName':'FEP mods','FileDescription':'WorkHelper ULTRA - Setup','FileVersion':release,'OriginalFilename':f'WorkHelper-ULTRA-{release}-Setup.exe',
        'ProductName':'WorkHelper ULTRA','ProductVersion':release}
 strings=info('StringFileInfo',children=[info('040904B0',children=[info(k,value=v) for k,v in words.items()])])
 translation=info('VarFileInfo',children=[info('Translation',0,pack('<HH',0x409,1200))])

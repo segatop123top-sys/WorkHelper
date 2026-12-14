@@ -54,7 +54,7 @@ package.preload.ffi=function() return ffi end
 package.preload['samp.events']=function() return events end
 package.preload.moonloader=function() return {download_status={STATUSEX_ENDDOWNLOAD=58}} end
 script_version=function(v) version=v end
-script_name=noop;script_author=noop;script_description=noop
+local author;script_name=noop;script_author=function(s) author=s end;script_description=noop
 local tmp=os.tmpname()
 os.remove(tmp)
 local function path(s) return tmp..s end
@@ -239,6 +239,24 @@ eq(P.liveDecode(encodeJson({listings={offer('buy',1,1,'bad')},count=1}),req),nil
 P.liveCommit(req,snap)
 P.live.grade='+7';draw();eq(P.viewOffers(snap).buy[1].price,200)
 P.live.grade='';draw()
+do
+    eq(author,'FEP mods')
+    local savedSet=mock.SetClipboardText
+    local savedShell=P.aboutShell
+    local copied,opened
+    local repo='https://github.com/segatop123top-sys/WorkHelper'
+    mock.SetClipboardText=function(s) copied=s end
+    P.aboutShell={ShellExecuteA=function(_,mode,url) eq(mode,'open');opened=url;return 33 end}
+    local originalChat,sent=sampSendChat,{};sampSendChat=function(s) sent[#sent+1]=s end
+    commands.whabout('');eq(U.dashboard.page,'О проекте');draw();eq(opened,nil)
+    click='Скопировать авторство';draw();eq(copied,'WorkHelper ULTRA — FEP mods | '..repo)
+    commands.whsupport('https://example.org/');draw();eq(opened,nil)
+    click='Поддержать проект';draw();eq(opened,repo..'/blob/main/SUPPORT.md')
+    click='Скопировать ссылку';draw();eq(copied,opened)
+    click='Исходники на GitHub';draw();eq(opened,repo)
+    eq(#sent,0,'no game messages from support page');sampSendChat=originalChat
+    P.aboutShell=savedShell;mock.SetClipboardText=savedSet
+end
 for _,size in ipairs({{1060,670,1},{620,420,1.35},{920,560,.85}}) do
     width,height,C.data.uiScale=size[1],size[2],size[3]
     for _,r in ipairs(P.pages) do
