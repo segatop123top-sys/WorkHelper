@@ -2,7 +2,18 @@
   <img src="docs/cover.png" width="100%" alt="WorkHelper ULTRA от FEP mods — отыгровки, рынок и учёт смен для Arizona RP">
 </p>
 
-<h2 align="center">PC и Mobile · Выбери платформу</h2>
+# WorkHelper — бесплатный хелпер для Arizona RP
+
+**WorkHelper ULTRA** от **FEP mods** — Lua-скрипт для игроков «Аризона РП» (SA-MP) на ПК. В одном меню собраны RP-отыгровки для работ и больницы, поиск по игровому чату, спидометр, каталог рынка и учёт смен. Для Windows нужны MoonLoader и mimgui.
+
+**FEP Mobile** для Android — отдельная панель с репликами поверх игры. Сообщения отправляешь сам.
+
+<p align="center">
+  <a href="https://github.com/segatop123top-sys/WorkHelper/releases"><img alt="Загрузки файлов всех релизов" src="https://img.shields.io/github/downloads/segatop123top-sys/WorkHelper/total?color=ff8647&amp;label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8%20%D1%84%D0%B0%D0%B9%D0%BB%D0%BE%D0%B2"></a>
+  <a href="https://github.com/segatop123top-sys/WorkHelper/stargazers"><img alt="Звёзды на GitHub" src="https://img.shields.io/github/stars/segatop123top-sys/WorkHelper?style=flat&amp;color=ffc163&amp;label=%D0%97%D0%B2%D1%91%D0%B7%D0%B4%D1%8B"></a>
+</p>
+
+<h2 align="center">Скачать для ПК или Android · PC / Mobile</h2>
 
 <p align="center">
   <a href="https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe"><img src="docs/pc.svg" width="47%" alt="Скачать WorkHelper ULTRA для PC — Windows x64, EXE"></a>
@@ -10,7 +21,7 @@
   <a href="https://github.com/segatop123top-sys/WorkHelper/releases/download/mobile-v1.0.0-beta.2/FEP-Mobile-1.0-beta.2.apk"><img src="docs/mobile.svg" width="47%" alt="Скачать FEP Mobile для Android 9+ — APK, бета"></a>
 </p>
 
-**[PC · WorkHelper ULTRA 4.4.0](https://github.com/segatop123top-sys/WorkHelper/releases/latest)** работает в игре через MoonLoader и mimgui. Открой меню командой `/wh`.
+**[PC · WorkHelper ULTRA 4.4.0](https://github.com/segatop123top-sys/WorkHelper/releases/latest)** открывается в игре командой `/wh`. Введи `/whspeed` для настройки спидометра или `/whchat` для поиска по чату.
 
 [Установщик EXE](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper-Setup.exe) · [Архив ZIP](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.zip) · [Файл Lua](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/WorkHelper.lua) · [SHA-256 для ПК](https://github.com/segatop123top-sys/WorkHelper/releases/latest/download/SHA256SUMS.txt)
 
@@ -32,6 +43,8 @@
 </details>
 
 ## Автор и поддержка
+
+Если WorkHelper пригодился, нажми **★ Star** вверху страницы GitHub. Так проект будет проще найти в твоём списке избранного.
 
 **Автор WorkHelper и FEP Mobile — FEP mods.** Если делишься хелпером, выкладываешь свою сборку или дорабатываешь код, пожалуйста, укажи автора и [ссылку на проект](https://github.com/segatop123top-sys/WorkHelper). Это просьба в знак уважения к работе автора.
 
