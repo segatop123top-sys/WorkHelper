@@ -9,6 +9,9 @@
  const checkWidth=()=>assert($('#dock').getBoundingClientRect().height>10&&document.body.scrollWidth<=innerWidth+1,tab+' overflow '+document.body.scrollWidth+' / '+innerWidth);
  assert(state.custom.length===2&&state.custom.every(p=>p.archived),'archived bots');
  assert(catalog.length===10845&&scenes.length===108,'counts');
+ assert($('a[href="'+supportURL+'"]')&&$('.aboutFep').innerText.includes('FEP mods'),'support page');
+ assert(!document.body.innerText.includes('MerchantId')&&!document.body.innerText.includes('X-Secret'),'no credential prompt');
+ if(!apk)assert(!$('[data-go="panel"]'),'no fake web panel');
  const first=editing;
  for(const scene of scenes){editing=scene;assert(!problem(),scene.title+' '+problem())}
  editing=first;
@@ -49,6 +52,17 @@
  await ensure(()=>$('#confirm'));$('#confirm').click();
  assert(state.drafts.length===1&&state.stars.length===1,'import through UI');
  if(apk){
+  let payload=null,stopped=false;
+  window.prompt=(msg,val)=>{if(msg==='FEP_PANEL')payload=JSON.parse(val);if(msg==='FEP_STOP')stopped=true;return 'ok'};
+  click('go:home');click('panel');
+  assert($('#inGameScene').options.length===110,'scene choices');checkWidth();
+  fill('#inGameScene','0','change');fill('#gameDelay','8','change');click('panelFields');
+  fill('#f_name','Саша');click('setFields');assert($('#gameSample').innerText.includes('Саша'),'overlay substitutions');
+  click('float:play');assert(payload&&payload.game&&payload.delay===8&&payload.lines[0]==='Привет, Саша!','launch game with custom scene');
+  click('float:only');assert(payload.game===false,'panel only');click('endpanel');assert(stopped,'stop panel');
+  click('go:rp');click('blank');fill('#scTitle','Проверка');fill('#scLines','/foo wrong');click('panel');payload=null;click('float:play');
+  assert(!payload&&$('#err').textContent.length,'invalid command rejected');click('close');
+  fill('#scTitle','Тест');fill('#scLines','Привет, {name}!');click('go:settings');
   let shareText='';
   window.prompt=(msg,val)=>{if(msg==='FEP_SHARE')shareText=val;return 'ok'};
   click('export');click('shareText');assert(JSON.parse(shareText).version===1,'Android profile export');click('close');

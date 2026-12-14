@@ -1,9 +1,9 @@
 const $=s=>document.querySelector(s), E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), num=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n),cash=n=>'$'+num(n), day=t=>new Date(t).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}),clean=s=>String(s??'').trim(),norm=s=>clean(s).toLowerCase().replace(/ё/g,'е'),uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),short=(s,n)=>clean(s).slice(0,n);
-const repo='https://github.com/segatop123top-sys/WorkHelper',ver='4.3.0',whRelease=repo+'/releases/tag/v'+ver;
+const repo='https://github.com/segatop123top-sys/WorkHelper',ver='4.3.1',whRelease=repo+'/releases/tag/v'+ver;
 const art={logo:'@@logo.png@@'};
 const paths={home:'M3 10 12 3 21 10V20Q21 21 20 21H15V14H9V21H4Q3 21 3 20Z',grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',box:'M3 4H21V9H3ZM5 9V20H19V9M10 13H14',star:'M12 2 15 8.3 22 9.4 17 14.2 18.2 21.3 12 18 5.8 21.3 7 14.2 2 9.4 9 8.3Z',plus:'M12 5V19M5 12H19',search:'M18 10.5A7.5 7.5 0 1 1 3 10.5 7.5 7.5 0 1 1 18 10.5M16 16L21 21',market:'M4 20V4M4 20H21M7 14L12 9 15 12 21 5M16 5H21V10',rp:'M3 5Q3 3 5 3H19Q21 3 21 5V16Q21 18 19 18H9L4 22V18Q3 18 3 17ZM7 8H17M7 12H14',time:'M21 12A9 9 0 1 1 3 12 9 9 0 1 1 21 12M12 6V12L16 14',settings:'M4 6H14M18 6H21M4 12H7M11 12H21M4 18H12M16 18H21 M18 6A2 2 0 1 1 14 6 2 2 0 1 1 18 6M11 12A2 2 0 1 1 7 12 2 2 0 1 1 11 12M16 18A2 2 0 1 1 12 18 2 2 0 1 1 16 18',git:'M8 19C3 20 3 16 1 16M15 22V18C15 16 14 16 14 15C18 15 21 13 21 9C21 7 20 6 19 5C20 4 19 2 19 2C17 2 16 3 15 4Q12 3 9 4C8 3 7 2 5 2C5 2 4 4 5 5C4 6 3 7 3 9C3 13 6 15 10 15C10 16 9 16 9 18V22',arrow:'M3 12H20M14 6 20 12 14 18',next:'M9 5L16 12 9 19',out:'M6 18 18 6M7 6H18V17',down:'M12 3V15M7 10L12 15 17 10M4 16V20H20V16',up:'M12 16V4M7 9L12 4 17 9M4 16V20H20V16',close:'M6 6L18 18M6 18 18 6',dots:'M5 12h.2M12 12h.2M19 12h.2',menu:'M3 6H21M3 12H21M3 18H21',play:'M6 4L20 12 6 20Z',check:'M4 12 10 18 21 6',folder:'M3 5H9L12 8H21V20H3ZM3 10H21',refresh:'M20 5V10H15M4 19V14H9M5 8A8 8 0 0 1 20 10M4 14A8 8 0 0 0 19 16',copy:'M8 8H21V21H8ZM16 5V3H3V16H5',tg:'M2 11L22 3 18 21 11 16 7 19 7 14 2 11M7 14L17 8 11 16',discord:'M8 6L7 4 3 6Q1 12 2 17L7 20 9 17M16 6L17 4 21 6Q23 12 22 17L17 20 15 17M6 16Q12 19 18 16M6 7Q12 5 18 7M8 12H9M15 12H16',edit:'M4 16L16 4 20 8 8 20 3 21ZM13 7 17 11',bin:'M4 6H20M6 6L7 21H17L18 6M10 10V17M14 10V17M9 6V3H15V6',news:'M4 4H17V20H5L3 18V4ZM17 9H21V18Q21 20 19 20H17M7 9H13M7 13H13M7 16H11',link:'M9 15L15 9M8 11L5 14A4 4 0 0 0 11 20L14 17M16 13L19 10A4 4 0 0 0 13 4L10 7',bell:'M4 17H20L18 14V10A6 6 0 0 0 6 10V14ZM10 20Q12 22 14 20',stop:'M5 5H19V19H5Z'};
 const I=n=>n?`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${n==='dots'?3.5:1.75}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[n]||paths.grid}"/></svg>`:'';
-const btn=(a,t,i='',cls='')=>`<button class="btn ${cls}" data-go="${E(a)}">${I(i)}${E(t)}</button>`,rnd=(a,i,t,cls='')=>`<button data-go="${a}" class="round ${cls}" title="${E(t)}" aria-label="${E(t)}">${I(i)}</button>`,ext=(url,t,i='out',cls='')=>`<a href="${E(url)}" class="btn ${cls}" target="_blank" rel="noopener noreferrer">${I(i)}${E(t)}</a>`,obj=i=>`<span class="object" aria-hidden="true" style="--xy:${(i%4)*100/3}% ${Math.floor(i/4)*100/3}%"></span>`;
+const btn=(a,t,i='',cls='')=>`<button class="btn ${cls}" data-go="${E(a)}">${I(i)}${E(t)}</button>`,rnd=(a,i,t,cls='')=>`<button data-go="${a}" class="round ${cls}" title="${E(t)}" aria-label="${E(t)}">${I(i)}</button>`,ext=(url,t,i='out',cls='')=>`<a href="${E(url)}" class="btn ${cls}" target="${apk?'_self':'_blank'}" rel="noopener noreferrer">${I(i)}${E(t)}</a>`,obj=i=>`<span class="object" aria-hidden="true" style="--xy:${(i%4)*100/3}% ${Math.floor(i/4)*100/3}%"></span>`;
 const tag=(t,c='')=>`<span class="tag ${c}">${E(t)}</span>`,empty=t=>`<div class="empty">${I('box')}${E(t)}</div>`,section=(name,a='',link='')=>`<div class="row sec"><h2>${E(name)}</h2>${a?`<button class="link" data-go="${a}">${link} ${I('next')}</button>`:''}</div>`;
 const apk=/*APK*/false;
 let tab='home',state={},toastId,warn='',simTimer=null,comingBack=false,readOnly=false;
@@ -13,7 +13,7 @@ paths.share='M9 12L17 6M9 13L17 18M9 12A3 3 0 1 1 3 12A3 3 0 1 1 9 12M22 5A3 3 0
 paths.back='M20 12H4M11 5L4 12 11 19';
 const storageKey='fep.mobile.v1',colors=['#ff793c','#74d9b2','#b3a5ff','#74c1ff'];
 const builtin=[
-{id:'wh',title:'WorkHelper ULTRA',info:'Команды и ссылка на версию для ПК.',icon:'grid',type:'Для ПК',code:repo},
+{id:'wh',title:'WorkHelper ULTRA',info:'Панель для игры, команды на ПК и автор проекта.',icon:'grid',type:'Для ПК',code:repo},
 {id:'market',title:'FEP Market',info:'Каталог предметов, архив цен и калькулятор сделок.',icon:'market',art:2,type:'Инструмент'},
 {id:'rp',title:'RP Studio',info:'Сценарии, редактор реплик и репетиция диалога.',icon:'rp',art:12,type:'Инструмент'},
 {id:'time',title:'Учёт смен',info:'Таймер работы, доходы и расходы по каждой смене.',icon:'time',art:15,type:'Инструмент'}
@@ -119,15 +119,15 @@ function go(k,scroll=true){
  if(scroll){window.scrollTo(0,0);box.getAnimations?.().forEach(x=>{x.cancel();x.play()})}
  if(warn){toast(warn);warn=''}
 }
-const stories=[['4.3.0','Быстрый приём в больнице','Alt + M, карточка пациента и автоматические RP-реплики.',1],['4.2.0','Три режима в WorkHelper','Объявления AutoAd, приёмная и очередь пациентов.',12],['4.1.0','Новый вид меню','Закат, ночной город и плавные переходы.',14]];
+const stories=[['4.3.1','О проекте','Автор FEP mods, открытый код и добровольная поддержка.',3],['4.3.0','Быстрый приём в больнице','Alt + M, карточка пациента и автоматические RP-реплики.',1],['4.2.0','Три режима в WorkHelper','Объявления AutoAd, приёмная и очередь пациентов.',12],['4.1.0','Новый вид меню','Закат, ночной город и плавные переходы.',14]];
 const updates=n=>`<div class="box news">${stories.slice(0,n).map(([v,t,d,i])=>`<a class="entry" rel="noopener noreferrer" target="_blank" href="${repo}/releases/tag/v${v}">${obj(i)}<div class="grow"><h3>${t}</h3><small>${d}</small></div>${tag(v,'orange')}${I('out')}</a>`).join('')}</div>`;
 function featured(){
  const p=state.custom.find(item=>item.id===state.pinned&&!item.archived);
  const href=p&&(p.url||p.dash||p.code);
  const buttons=p?(href?ext(href,'Открыть','out','solid'):btn('edit:'+p.id,'Настроить','edit','solid'))+btn('project:'+p.id,'Карточка','','light'):
- btn('go:rp','RP-сцены','rp','solid')+btn('go:wh','Команды ПК','next','light');
+ btn(apk?'panel':'go:rp',apk?'В игру':'RP Studio',apk?'play':'rp','solid')+btn('go:wh','WorkHelper','next','light');
  return `<section class="banner">
- <div class="topbadge"><i></i>${p?E(p.type):'Arizona RP  ·  4.3.0'}</div>
+ <div class="topbadge"><i></i>${p?E(p.type):'FEP mods  ·  Beta 2'}</div>
  <div class="bannerBody"><div class="bigTitle"><strong class="ellipsis">${E(p?.title||'WorkHelper')}</strong>${p?'':'<em>ULTRA</em>'}</div>
  <div class="bannerActions">${buttons}</div></div></section>`
 }
@@ -137,15 +137,58 @@ function home(){
  <div class="toolstack">${builtin.slice(1).map((p,i)=>`<button class="toolrow tone${i}" data-go="go:${p.id}">
  ${obj(p.art)}<span class="grow"><b>${E(p.title)}</b><small>${['10 845 предметов · архив цен','108 сцен · свои реплики',state.active?'Идёт смена · '+E(state.active.name):'Доходы, расходы и таймер'][i]}</small></span><i>${I('next')}</i></button>`).join('')}</div>
  ${custom.length?section('Мои проекты','add','Добавить')+`<div class="grid">${custom.slice(0,3).map(projectCard).join('')}</div>`:''}
- ${section('WorkHelper для ПК','go:news','Все версии')}${updates(1)}`
+ ${section('WorkHelper','go:news','Все версии')}${apk?panelCard():''}${aboutCard()}`
+}
+const credits='WorkHelper ULTRA и FEP Mobile — FEP mods | '+repo;
+const supportURL=repo+'/blob/main/SUPPORT.md';
+function aboutCard(){
+ return `<article class="box pad stack aboutFep"><div class="row"><h3>FEP mods</h3>${tag('Автор проекта','orange')}</div>
+ <p class="word">Если делишься хелпером или своей доработкой, пожалуйста, укажи FEP mods и ссылку на проект. Спасибо за уважение к автору!</p>
+ <div class="line wrap">${btn('credit','Скопировать подпись','copy','mini')}${ext(repo,'GitHub','git','light mini')}</div>
+ <div class="supportLine"><b>Добровольная поддержка</b><p class="word">Все функции бесплатны. Сумму выбираешь сам. На странице проекта можно узнать, как поддержать разработку.</p></div>
+ ${ext(supportURL,'Поддержать проект','out','light')}</article>`
+}
+function panelCard(){
+ return `<article class="box pad stack panelFep"><div class="row"><h3>Панель поверх игры</h3>${tag('Android','orange')}</div><p class="word">Открой сцену в небольшом окне поверх Arizona. Таймер листает реплики, а ты копируешь нужный текст и отправляешь его вручную.</p>
+ <div class="line wrap">${btn('panel','В игру','play','solid')}${btn('endpanel','Убрать панель','stop','mini')}</div></article>`
+}
+function panelPicker(){
+ if(!apk)return;
+ stopSim();
+ const allScenes=sceneList();
+ pop('WorkHelper в игре',`<div class="stack">
+ <label>Сцена<select id="inGameScene"><option value="-1">${E(editing.title||'Мой текст')} · в редакторе</option>${options(allScenes.map(s=>s.group+' · '+s.title),-1)}</select></label>
+ <div id="gameSample" class="sceneSample"></div>
+ <div class="line wrap"><label class="grow">Интервал<select id="gameDelay">${options(Array.from({length:12},(_,i)=>(i+4)+' сек.'),state.delay,4)}</select></label>${btn('panelFields','Мои данные','edit','light mini')}</div>
+ <small>Проверь имя и должность в репликах. Их можно заменить в «Мои данные». Панель не читает экран и не отправляет сообщения.</small>
+ ${btn('float:play','Панель и Arizona','play','solid')}
+ <div class="line wrap">${btn('float:only','Только панель','grid','light')}${btn('endpanel','Закрыть панель','stop','mini')}</div>
+ <small>При первом запуске разреши показ поверх других приложений, вернись и повтори запуск. Чтобы переместить окно, тяни за заголовок FEP. Закрой его кнопкой × после игры.</small>
+ </div>`);
+ const select=$('#inGameScene');
+ function renderPanel(){
+  const item=allScenes[Number(select.value)]||editing;
+  const values=item.text.split(/\r?\n/).map(clean).filter(Boolean).map(expand);
+  $('#gameSample').innerHTML=values.map((line,i)=>`<div><b>${i+1}</b><span>${E(line)}</span></div>`).join('')||'Добавь реплики в RP Studio.';
+ }
+ select.onchange=renderPanel;renderPanel()
+}
+function startPanel(game){
+ if(!apk||!$('#inGameScene'))return;
+ const item=sceneList()[Number($('#inGameScene').value)]||editing;
+ const msg=problem(item);if(msg)return toast(msg);
+ const delay=+$('#gameDelay').value;
+ const value={title:item.title||'RP',lines:item.text.split(/\r?\n/).map(clean).filter(Boolean).map(expand),delay,game};
+ if(prompt('FEP_PANEL',JSON.stringify(value))!=='ok')return toast('Панель недоступна. Проверь разрешения FEP Mobile.');
+ state.delay=delay;save();if($('#delay'))$('#delay').value=delay
 }
 function detail(){
- return `<div class="stack"><div class="box pad stack"><div class="row"><h2>WorkHelper ULTRA</h2>${tag(ver,'orange')}</div>
+ return `<div class="stack">${apk?panelCard():""}<div class="box pad stack"><div class="row"><h2>WorkHelper ULTRA</h2>${tag(ver,'orange')}</div>
  <p class="word">Эти команды работают в Arizona RP на ПК с установленным WorkHelper. На телефоне можно выбрать и скопировать команду или подготовить сцену.</p>${btn('go:rp','Открыть RP Studio','rp','solid')}</div>
  <div class="box pad"><h3>Команды на ПК</h3><div class="cmds">${commandList.map(([cmd,desc],i)=>`<button data-go="command:${i}" class="hit"><span><b>${cmd}</b><small>${desc}</small></span>${I('copy')}</button>`).join('')}</div></div>
- <div class="box pad stack"><h3>Установка на Windows</h3><p class="word">С компьютера открой релиз, скачай установщик для Windows x64 и проверь путь к MoonLoader. Для работы меню нужен mimgui.</p>${ext(whRelease,'Релиз 4.3.0','git','light')}</div></div>`
+ <div class="box pad stack"><h3>Установка на Windows</h3><p class="word">С компьютера открой релиз, скачай установщик для Windows x64 и проверь путь к MoonLoader. Для работы меню нужен mimgui.</p>${ext(whRelease,'Релиз '+ver,'git','light')}</div>${aboutCard()}</div>`
 }
-function news(){return `<div class="stack">${updates(3)}${ext(repo+'/releases/latest','Последний релиз для ПК','git','light')}</div>`}
+function news(){return `<div class="stack">${updates(4)}${ext(repo+'/releases/latest','Последний релиз для ПК','git','light')}</div>`}
 
 function badge(p){
  const k=p.type==='Telegram'?'tg':p.type==='Discord'?'discord':p.app?'play':'link';
@@ -318,6 +361,7 @@ function showRP(){
  <input id="scTitle" aria-label="Название сцены" maxlength="60" placeholder="Название сцены" value="${E(d.title)}">
  <textarea rows="7" id="scLines" aria-label="Текст сценария" maxlength="3000" placeholder="По одной реплике на строку">${E(d.text)}</textarea>
  <small id="rpStatus"></small><div class="line wrap">${btn('saveRP','Сохранить','check','solid mini')}${btn('copy','Копировать','copy','mini')}${rnd('txt',apk?'share':'down',apk?'Поделиться сценой':'Скачать TXT','border')}${own?rnd('dropRP','bin','Удалить сцену'):''}</div>
+ ${apk?btn('panel','Показать поверх игры','play','solid'):''}
  <small>На ПК открой <b>/whstudio</b> и вставь текст в поле реплик. Встроенные сценарии остаются без изменений.</small>`;
  $('#scTitle').oninput=$('#scLines').oninput=()=>{stopSim();editing.title=$('#scTitle').value;editing.text=$('#scLines').value;dirty=true;cacheEdit();statusRP()};statusRP()
 }
@@ -331,9 +375,9 @@ function pickRP(id){
 }
 const lines=()=>editing.text.split(/\r?\n/).map(clean).filter(Boolean);
 const expand=s=>s.replace(/\{(name|rank|place|org|tag)\}/g,(m,k)=>replacements[k]||m);
-function problem(){
- const list=lines();if(!list.length||list.length>12)return 'Для WorkHelper нужно от 1 до 12 реплик.';
- if(new Blob([editing.text]).size>4224)return 'Сократи общий текст до 4 224 байт.';
+function problem(item=editing){
+ const list=item.text.split(/\r?\n/).map(clean).filter(Boolean);if(!list.length||list.length>12)return 'Для WorkHelper нужно от 1 до 12 реплик.';
+ if(new Blob([item.text]).size>4224)return 'Сократи общий текст до 4 224 байт.';
  for(const [j,l] of list.entries()){
   const p='Строка '+(j+1)+'. ',s=expand(l);
   if(/[{}]/.test(s))return p+'Проверь переменные в фигурных скобках.';
@@ -357,8 +401,9 @@ function saveRP(){
  const stored=save();
  editing={...d,g:-2,group:'Мои сцены'};category=-2;rq='';dirty=!stored;cacheEdit();go('rp',false);if(stored)toast(problem()?'Сохранено как черновик. Проверь предупреждение.':'Сцена сохранена')
 }
+let fromPanel=null;
 function fields(){
- pop('Подстановки для репетиции',`<small>Только для предпросмотра в этом окне. При копировании сохраняются переменные WorkHelper.</small>${Object.entries(fieldNames).map(([k,v])=>`<label>${v} {${k}}<input id="f_${k}" maxlength="45" value="${E(replacements[k])}"></label>`).join('')}${btn('setFields','Применить','check','solid')}`)
+ pop('Мои данные',`<small>Применяются в репетиции и панели. В исходном тексте сохраняются переменные WorkHelper.</small>${Object.entries(fieldNames).map(([k,v])=>`<label>${v} {${k}}<input id="f_${k}" maxlength="45" value="${E(replacements[k])}"></label>`).join('')}${btn('setFields','Применить','check','solid')}`)
 }
 function stopSim(){
  clearInterval(simTimer);simTimer=null;
@@ -421,7 +466,7 @@ function settings(){
  <div class="half">${metric('Свои проекты',state.custom.length)}${metric('Избранное рынка',state.stars.length)}${metric('Мои сцены',state.drafts.length)}${metric('История смен',state.history.length)}</div>
  <div class="line wrap">${btn('export','Экспорт JSON',apk?'share':'down','solid mini')}${btn('paste','Импорт','up','mini')}<input hidden type="file" id="importer" accept=".json,application/json"></div>
  <small>Профиль совместим с FEP Launcher 1.0 для ПК. Переносятся ссылки и личные записи. После импорта на ПК заново выбери привязанные EXE.</small></div></div>
- <div class="box pad stack"><div class="row"><h3>FEP Mobile</h3>${tag('1.0 · Бета','orange')}</div><p class="word">Рынок, редактор и таймер работают без сети. Ссылки на внешние проекты открываются отдельно. Данные не синхронизируются автоматически.</p>${btn('go:wh','Команды WorkHelper','grid','light')}${ext(repo,'WorkHelper на GitHub','git','light')}</div></div>`
+ <div class="box pad stack"><div class="row"><h3>FEP Mobile</h3>${tag('1.0 · Бета 2','orange')}</div><p class="word">Рынок, редактор и таймер работают без сети. Ссылки на внешние проекты открываются отдельно. Данные не синхронизируются автоматически.</p>${btn('go:wh','Открыть WorkHelper','grid','light')}${ext(repo,'WorkHelper на GitHub','git','light')}</div>${aboutCard()}</div>`
 }
 
 function exportState(){
@@ -497,8 +542,14 @@ async function action(a,id){
   case 'scene':return pickRP(id);
   case 'blank':return pickRP('');
   case 'run':return rehearse();
-  case 'fields':return fields();
-  case 'setFields':for(const k of Object.keys(fieldNames))replacements[k]=clean($('#f_'+k).value);close();stopSim();statusRP();return;
+  case 'credit':if(await clip(credits))toast('Подпись скопирована');else transfer('Автор проекта',credits);return;
+  case 'panel':return panelPicker();
+  case 'float':return startPanel(id==='play');
+  case 'endpanel':if(apk&&prompt('FEP_STOP','')==='ok'){close();toast('Панель закрыта.')}return;
+  case 'panelFields':fromPanel=[$('#inGameScene').value,$('#gameDelay').value];return fields();
+  case 'fields':fromPanel=null;return fields();
+  case 'setFields':for(const k of Object.keys(fieldNames))replacements[k]=clean($('#f_'+k).value);close();stopSim();if($('#rpStatus'))statusRP();
+   if(fromPanel){const [id,delay]=fromPanel;fromPanel=null;panelPicker();$('#inGameScene').value=id;$('#gameDelay').value=delay;$('#inGameScene').onchange()}return;
   case 'saveRP':return saveRP();
   case 'copy':return copyScene();
   case 'txt':if(!clean(editing.text))return toast('Добавь реплики.');return download('FEP-RP.txt',editing.text);

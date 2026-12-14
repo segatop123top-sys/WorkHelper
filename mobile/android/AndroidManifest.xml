@@ -1,15 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fepmods.mobile.preview" android:versionCode="1" android:versionName="1.0.0-beta.1">
-    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.fepmods.mobile.beta2" android:versionCode="2" android:versionName="1.0.0-beta.2">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <queries>
+        <package android:name="com.arizona21.game"/>
+        <package android:name="com.arizona21.game.ru"/>
+        <package android:name="com.arizona.game"/>
+    </queries>
     <application android:theme="@android:style/Theme.Material.NoActionBar"
-        android:label="FEP Mobile" android:icon="@drawable/fep"
-        android:allowBackup="false" android:usesCleartextTraffic="false">
-        <activity android:name="com.fepmods.mobile.preview.MainActivity" android:exported="true"
+        android:label="FEP Mobile β2" android:icon="@drawable/fep" android:allowBackup="false"
+        android:usesCleartextTraffic="false" android:enableOnBackInvokedCallback="false">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize" android:windowSoftInputMode="adjustResize">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service android:name=".ScenePanel" android:exported="false" android:stopWithTask="true"
+                 android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                      android:value="Only while the user displays a floating roleplay script and timer over the game"/>
+        </service>
     </application>
 </manifest>

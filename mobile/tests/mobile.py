@@ -4,7 +4,11 @@ import tempfile,subprocess,os
 from zipfile import ZipFile
 from pathlib import Path
 Path('build').mkdir(exist_ok=True)
-pages=[Path('dist/FEP-Mobile.html').read_text(),ZipFile('dist/FEP-Mobile-1.0-beta.apk').read('assets/index.html').decode()]
+apk_file=Path('dist/FEP-Mobile-1.0-beta.2.apk')
+pages=[Path('dist/FEP-Mobile.html').read_text(),Path('build/index.html').read_text()]
+if apk_file.is_file():
+ with ZipFile(apk_file) as package:
+  assert package.read('assets/index.html').decode()==pages[1]
 test=Path('tests/ui.js').read_text()
 def run(path,w,h):
  if os.getenv('FEP_RENDER'):
