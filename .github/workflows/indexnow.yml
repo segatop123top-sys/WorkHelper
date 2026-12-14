@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'docs/index.html'
+      - '.github/workflows/indexnow.yml'
       - 'docs/60d05380fd5482a06e384d8e7be484ce.txt'
   workflow_dispatch:
 
@@ -23,14 +24,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Дождаться новой версии на GitHub Pages и отправить адрес Яндексу
+      - name: Дождаться новой версии на GitHub Pages и отправить URL в IndexNow
         id: index
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, os, re, time
+          import os, re, time
           from pathlib import Path
-          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError
+          from urllib.parse import urlencode
+          from urllib.request import urlopen
 
           host = 'segatop123top-sys.github.io'
           url = 'https://' + host + '/WorkHelper/'
@@ -56,19 +59,21 @@ jobs:
           else:
               raise SystemExit('GitHub Pages ещё не обновился. Адрес не отправлен.')
 
-          body = {'host': host, 'key': key, 'keyLocation': location, 'urlList': [url]}
-          request = Request('https://yandex.com/indexnow', data=json.dumps(body).encode(),
-                            headers={'Content-Type': 'application/json; charset=utf-8'})
-          with urlopen(request, timeout=15) as result:
-              status = result.status
+          query = urlencode({'url': url, 'key': key, 'keyLocation': location})
+          try:
+              with urlopen('https://api.indexnow.org/indexnow?' + query, timeout=20) as result:
+                  status = result.status
+          except HTTPError as error:
+              detail = error.read(400).decode('utf-8', 'replace')
+              raise SystemExit(f'IndexNow HTTP {error.code} {detail!r}') from None
           if status not in (200, 202):
               raise SystemExit('IndexNow HTTP ' + str(status))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print('status=' + str(status), file=output)
           PY
-      - name: HTTP 200 · Яндекс принял адрес
+      - name: HTTP 200 · IndexNow принял адрес
         if: steps.index.outputs.status == '200'
-        run: echo "Яндекс принял URL сайта. Позиция в поиске не гарантирована." >> "$GITHUB_STEP_SUMMARY"
-      - name: HTTP 202 · Яндекс проверяет файл подтверждения
+        run: echo "IndexNow принял URL сайта. Позиция в поиске не гарантирована." >> "$GITHUB_STEP_SUMMARY"
+      - name: HTTP 202 · IndexNow проверяет файл подтверждения
         if: steps.index.outputs.status == '202'
-        run: echo "Яндекс получил запрос и проверяет файл подтверждения." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "IndexNow получил запрос и проверяет файл подтверждения." >> "$GITHUB_STEP_SUMMARY"
